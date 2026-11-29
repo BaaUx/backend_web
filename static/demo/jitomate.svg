@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="Jitomates">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FEE2E2"/>
+      <stop offset="1" stop-color="#FECACA"/>
+    </linearGradient>
+    <radialGradient id="fruit" cx="0.38" cy="0.32" r="0.78">
+      <stop offset="0" stop-color="#F87171"/>
+      <stop offset="0.7" stop-color="#DC2626"/>
+      <stop offset="1" stop-color="#991B1B"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="660" cy="160" r="110" fill="#FCA5A5" opacity="0.4"/>
+  <circle cx="140" cy="660" r="130" fill="#F87171" opacity="0.15"/>
+  <path d="M400 245c145 0 245 100 245 220 0 120-110 180-245 180s-245-60-245-180c0-120 100-220 245-220Z" fill="url(#fruit)"/>
+  <path d="M400 250c-30-55-85-75-140-65 35 35 50 55 60 85-30 10-55 10-80 5 45 35 85 45 160 45s115-10 160-45c-25 5-50 5-80-5 10-30 25-50 60-85-55-10-110 10-140 65Z" fill="#22C55E"/>
+  <path d="M400 255c0-25 10-45 30-60" stroke="#15803D" stroke-width="12" stroke-linecap="round" fill="none"/>
+  <ellipse cx="320" cy="380" rx="55" ry="30" fill="#FCA5A5" opacity="0.35" transform="rotate(-25 320 380)"/>
+</svg>

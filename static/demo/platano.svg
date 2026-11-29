@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="Plátanos">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FEF9C3"/>
+      <stop offset="1" stop-color="#FEF08A"/>
+    </linearGradient>
+    <linearGradient id="banana" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FDE047"/>
+      <stop offset="1" stop-color="#EAB308"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="150" cy="160" r="120" fill="#FDE047" opacity="0.4"/>
+  <circle cx="660" cy="640" r="160" fill="#FACC15" opacity="0.25"/>
+  <g stroke="#CA8A04" stroke-width="6" fill="url(#banana)" stroke-linejoin="round">
+    <path d="M270 250c10-40 55-55 90-30 80 55 140 150 150 265 5 55-40 90-90 80-20-5-30-20-30-40 10-115-40-210-115-250-15-8-10-20-5-25Z"/>
+    <path d="M340 215c20-35 65-40 100-10 70 65 115 165 110 275-5 55-50 80-95 65-20-8-28-24-24-44 25-110-10-205-80-255-15-10-16-22-11-31Z" opacity="0.92"/>
+    <path d="M415 200c25-30 70-28 100 5 60 70 90 175 75 280-8 50-55 70-98 50-18-8-24-26-18-45 35-105 15-200-50-260-12-12-14-22-9-30Z" opacity="0.85"/>
+  </g>
+  <path d="M275 235c-12-8-25-10-38-4" stroke="#854D0E" stroke-width="10" stroke-linecap="round" fill="none"/>
+</svg>

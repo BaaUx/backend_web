@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="Mangos">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF3C4"/>
+      <stop offset="1" stop-color="#FDE68A"/>
+    </linearGradient>
+    <linearGradient id="fruit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FBBF24"/>
+      <stop offset="0.6" stop-color="#F59E0B"/>
+      <stop offset="1" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="640" cy="150" r="90" fill="#FDE68A" opacity="0.7"/>
+  <circle cx="120" cy="660" r="120" fill="#FCD34D" opacity="0.5"/>
+  <ellipse cx="400" cy="470" rx="230" ry="175" fill="#D97706" opacity="0.15"/>
+  <path d="M300 470c-40-120 30-250 150-250 95 0 150 65 150 150 0 135-95 235-205 235-60 0-80-65-95-135Z" fill="url(#fruit)"/>
+  <path d="M330 420c20-80 70-125 135-130-60 30-95 75-105 145-5 35-35 30-30-15Z" fill="#FDE68A" opacity="0.55"/>
+  <path d="M455 225c20-55 65-80 120-70-40 5-65 25-80 65-5 15-45 20-40 5Z" fill="#16A34A"/>
+  <path d="M470 230c10-35 20-60 45-80" stroke="#15803D" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <path d="M310 640c60 30 140 35 220 10" stroke="#C2410C" stroke-width="10" stroke-linecap="round" opacity="0.25" fill="none"/>
+</svg>

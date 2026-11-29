@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="Aguacates">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ECFCCB"/>
+      <stop offset="1" stop-color="#D9F99D"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#365314"/>
+      <stop offset="1" stop-color="#1A2E05"/>
+    </linearGradient>
+    <linearGradient id="flesh" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D9F99D"/>
+      <stop offset="1" stop-color="#A3E635"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="650" cy="170" r="100" fill="#BEF264" opacity="0.5"/>
+  <circle cx="140" cy="650" r="130" fill="#A3E635" opacity="0.25"/>
+  <path d="M400 170c120 0 220 135 220 275 0 125-95 190-220 190s-220-65-220-190c0-140 100-275 220-275Z" fill="url(#skin)"/>
+  <path d="M400 235c90 0 165 110 165 215 0 90-70 135-165 135s-165-45-165-135c0-105 75-215 165-215Z" fill="url(#flesh)"/>
+  <circle cx="400" cy="470" r="88" fill="#92400E"/>
+  <circle cx="375" cy="445" r="24" fill="#B45309" opacity="0.6"/>
+  <path d="M400 168c5-40 25-60 60-70-15 30-25 45-25 70" fill="#4D7C0F"/>
+</svg>

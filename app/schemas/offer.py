@@ -1,0 +1,106 @@
+from datetime import datetime, timezone
+
+from pydantic import BaseModel, Field, field_validator, model_validator, ConfigDict
+
+from app.schemas.business import PublicBusinessOut
+
+
+class OfferBase(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=3, max_length=100)
+    description: str | None = Field(default=None, max_length=1500)
+    category: str = Field(default="Frutas", max_length=80)
+    image_url: str | None = Field(default=None, max_length=2048)
+    price_cents: int = Field(ge=1, le=10_000_000)
+    original_price_cents: int = Field(ge=1, le=10_000_000)
+    stock: int = Field(ge=1, le=100_000)
+    branch_id: int | None = Field(default=None)
+    max_per_customer: int = Field(default=0, ge=0, le=100)
+    payment_mode: str = Field(default="in_store", pattern="^(in_store|prepaid)$")
+    pickup_note: str | None = Field(default=None, max_length=1000)
+    expires_at: datetime
+
+    @model_validator(mode="after")
+    def check_prices(self):
+        if self.original_price_cents < self.price_cents:
+            raise ValueError("El precio original no puede ser menor al precio de oferta.")
+        return self
+
+
+class OfferCreate(OfferBase):
+    @field_validator("expires_at")
+    @classmethod
+    def expires_in_future(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        if value <= datetime.now(timezone.utc):
+            raise ValueError("La vigencia debe ser posterior a este momento.")
+        return value
+
+
+class OfferUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str | None = Field(default=None, min_length=3, max_length=100)
+    description: str | None = Field(default=None, max_length=1500)
+    category: str | None = Field(default=None, max_length=80)
+    image_url: str | None = Field(default=None, max_length=2048)
+    price_cents: int | None = Field(default=None, ge=1, le=10_000_000)
+    original_price_cents: int | None = Field(default=None, ge=1, le=10_000_000)
+    stock: int | None = Field(default=None, ge=1, le=100_000)
+    branch_id: int | None = Field(default=None)
+    max_per_customer: int | None = Field(default=None, ge=0, le=100)
+    payment_mode: str | None = Field(default=None, pattern="^(in_store|prepaid)$")
+    pickup_note: str | None = Field(default=None, max_length=1000)
+    expires_at: datetime | None = None
+    status: str | None = Field(default=None, pattern="^(active|paused|closed)$")
+
+
+class OfferOut(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: int
+    public_id: str
+    title: str
+    description: str | None
+    category: str
+    image_url: str | None
+    price_cents: int
+    original_price_cents: int
+    stock: int
+    branch_id: int | None = None
+    max_per_customer: int = 0
+    payment_mode: str = "in_store"
+    pickup_note: str | None
+    status: str
+    effective_status: str
+    expires_at: datetime
+    created_at: datetime
+    available_units: int
+    reserved_units: int
+    views_count: int
+    reservations_count: int
+
+
+class OfferPublic(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    public_id: str
+    title: str
+    description: str | None
+    category: str
+    image_url: str | None
+    price_cents: int
+    original_price_cents: int
+    available_units: int
+    pickup_note: str | None
+    status: str
+    expires_at: datetime
+    business: PublicBusinessOut
+
+
+class OfferStatusUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    status: str = Field(pattern="^(active|paused|closed)$")

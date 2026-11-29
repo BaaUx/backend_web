@@ -1,0 +1,50 @@
+# Entornos y secretos
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Entorno virtual
+venv/
+.venv/
+env/
+
+# Bases de datos y respaldos locales
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.bak
+*.sql.gz
+
+# Archivos subidos y generados
+uploads/
+static/demo/*.png
+static/demo/*.jpg
+
+# Logs y temporales
+*.log
+*.tmp
+*.temp
+.cache/
+tmp/
+temp/
+
+# Herramientas del sistema
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
