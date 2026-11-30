@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,6 +14,15 @@ from app.schemas.offer import OfferCreate, OfferOut, OfferPublic, OfferUpdate
 from app.utils.text import short_code
 
 ACTIVE_RESERVATION_STATUSES = ("pending", "confirmed")
+LOCAL_TZ = ZoneInfo("America/Merida")
+
+
+def _assert_same_day(expires: datetime, now: datetime | None = None) -> None:
+    now = now or utcnow()
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires.astimezone(LOCAL_TZ).date() != now.astimezone(LOCAL_TZ).date():
+        raise ConflictError("Las ofertas flash deben vencer el mismo día.", "invalid_expiry")
 
 
 def effective_status(offer: Offer, reserved: int, now: datetime | None = None) -> str:
@@ -114,6 +124,7 @@ def create_offer(db: Session, business: Business, payload: OfferCreate) -> Offer
         public_id = short_code(8)
 
     _validate_branch(db, business.id, payload.branch_id)
+    _assert_same_day(payload.expires_at)
     offer = Offer(
         business_id=business.id,
         public_id=public_id,
@@ -158,8 +169,10 @@ def update_offer(db: Session, business: Business, offer_id: int, payload: OfferU
         expires = data["expires_at"]
         if expires.tzinfo is None:
             expires = expires.replace(tzinfo=timezone.utc)
-        if expires <= utcnow():
+        now = utcnow()
+        if expires <= now:
             raise ConflictError("La nueva vigencia debe ser futura.", "invalid_expiry")
+        _assert_same_day(expires, now)
 
     for field, value in data.items():
         setattr(offer, field, value)
@@ -239,6 +252,7 @@ def _to_public(offer: Offer, reserved: int) -> OfferPublic:
         price_cents=offer.price_cents,
         original_price_cents=offer.original_price_cents,
         available_units=max(offer.stock - reserved, 0),
+        max_per_customer=offer.max_per_customer,
         pickup_note=offer.pickup_note,
         status=effective_status(offer, reserved),
         expires_at=offer.expires_at,

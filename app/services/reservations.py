@@ -1,5 +1,6 @@
 import re
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -24,6 +25,7 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "pending": {"confirmed", "rejected", "cancelled", "picked_up"},
     "confirmed": {"picked_up", "cancelled"},
 }
+LOCAL_TZ = ZoneInfo("America/Merida")
 
 
 def normalize_phone(value: str) -> str:
@@ -118,9 +120,9 @@ def create_public(
 
     available = offer.stock - reserved
     if payload.quantity > available:
-        raise ConflictError(
-            f"Solo quedan {available} unidades disponibles.", "insufficient_stock"
-        )
+        if available <= 0:
+            raise ConflictError("Esta oferta ya fue apartada por otros clientes.", "insufficient_stock")
+        raise ConflictError(f"Solo quedan {available} unidades disponibles.", "insufficient_stock")
 
     # Per-customer limit (by customer account or phone)
     max_per = getattr(offer, "max_per_customer", 0) or 0
@@ -139,10 +141,11 @@ def create_public(
         pickup = pickup.replace(tzinfo=timezone.utc)
     if pickup <= now:
         raise ConflictError("La hora de recogida debe ser futura.", "invalid_pickup")
-    if pickup > offer.expires_at:
-        raise ConflictError("La hora de recogida debe estar dentro de la vigencia.", "pickup_after_expiry")
-    if pickup > now + timedelta(days=7):
-        raise ConflictError("Elige una hora de recogida dentro de los próximos 7 días.", "pickup_too_far")
+    offer_expires = offer.expires_at if offer.expires_at.tzinfo else offer.expires_at.replace(tzinfo=timezone.utc)
+    if pickup.astimezone(LOCAL_TZ).date() != offer_expires.astimezone(LOCAL_TZ).date():
+        raise ConflictError("La recogida debe ser el mismo día de la oferta.", "invalid_pickup_day")
+    if pickup > offer_expires:
+        raise ConflictError("La hora de recogida debe ser antes de que venza la oferta.", "pickup_after_expiry")
 
     phone = normalize_phone(payload.customer_phone)
     if reservation_repo.duplicate_pending(db, offer.id, phone):
@@ -275,34 +278,6 @@ def lookup_for_business(db: Session, business: Business, query: str) -> list[Res
     reservation_repo.expire_stale_pending(db, business.id)
     db.commit()
     return [to_out(r) for r in rows]
-    reservation = reservation_repo.get_owned(db, reservation_id, business.id)
-    if not reservation:
-        raise NotFoundError("La reserva no existe.")
-
-    allowed = ALLOWED_TRANSITIONS.get(reservation.status, set())
-    if new_status not in allowed:
-        raise ConflictError(
-            f"No puedes cambiar una reserva de '{reservation.status}' a '{new_status}'.",
-            "invalid_transition",
-        )
-
-    now = utcnow()
-    if new_status == "picked_up":
-        if reservation.offer.stock < reservation.quantity:
-            raise ConflictError("El stock de la oferta no permite cerrar esta recogida.", "insufficient_stock")
-        reservation.offer.stock -= reservation.quantity
-        reservation.picked_up_at = now
-        reservation.redeemed_at = now
-        reservation.payment_status = "paid"
-    elif new_status == "confirmed":
-        reservation.confirmed_at = now
-    elif new_status == "cancelled":
-        reservation.cancelled_at = now
-
-    reservation.status = new_status
-    db.commit()
-    db.refresh(reservation)
-    return to_out(reservation)
 
 
 def public_lookup(db: Session, code: str) -> PublicReservationOut:

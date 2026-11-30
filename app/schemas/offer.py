@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field, field_validator, model_validator, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+LOCAL_TZ = ZoneInfo("America/Merida")
 
 from app.schemas.business import PublicBusinessOut
 
@@ -34,8 +37,11 @@ class OfferCreate(OfferBase):
     def expires_in_future(cls, value: datetime) -> datetime:
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)
-        if value <= datetime.now(timezone.utc):
+        now = datetime.now(timezone.utc)
+        if value <= now:
             raise ValueError("La vigencia debe ser posterior a este momento.")
+        if value.astimezone(LOCAL_TZ).date() != now.astimezone(LOCAL_TZ).date():
+            raise ValueError("Las ofertas flash deben vencer el mismo día.")
         return value
 
 
@@ -94,6 +100,7 @@ class OfferPublic(BaseModel):
     price_cents: int
     original_price_cents: int
     available_units: int
+    max_per_customer: int = 0
     pickup_note: str | None
     status: str
     expires_at: datetime
