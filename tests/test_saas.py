@@ -1,4 +1,4 @@
-from conftest import auth, make_offer
+from conftest import auth, make_offer, same_day_expiry
 from app.db.session import SessionLocal
 from app.models import Branch, SuperAdmin
 
@@ -54,7 +54,7 @@ def test_branches_are_isolated_and_inherited(client, register):
     wrong = client.post("/api/offers", json={
         "title": "Oferta ajena", "price_cents": 100, "original_price_cents": 200,
         "stock": 1, "branch_id": bb["id"],
-        "expires_at": "2030-01-01T00:00:00Z",
+        "expires_at": same_day_expiry(),
     }, headers=auth(ta))
     assert wrong.status_code == 409
     assert wrong.json()["code"] == "invalid_branch"

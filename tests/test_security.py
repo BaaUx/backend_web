@@ -1,4 +1,4 @@
-from conftest import auth, make_offer
+from conftest import auth, make_offer, same_day_expiry
 
 
 def test_field_length_rejected_by_api(client, register):
@@ -31,7 +31,7 @@ def test_sql_injection_and_xss_payloads_are_stored_safely(client, register):
     r = client.post("/api/offers", json={
         "title": payload[:100], "description": payload[:1000],
         "price_cents": 100, "original_price_cents": 200,
-        "stock": 1, "expires_at": "2030-01-01T00:00:00Z",
+        "stock": 1, "expires_at": same_day_expiry(),
     }, headers=auth(token))
     assert r.status_code == 201
     listing = client.get("/api/offers", headers=auth(token)).json()

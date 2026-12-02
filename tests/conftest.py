@@ -56,9 +56,15 @@ def auth(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def make_offer(client, token: str, **overrides) -> dict:
-    from datetime import datetime, timedelta, timezone
+def same_day_expiry() -> str:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
 
+    merida_tz = ZoneInfo("America/Merida")
+    return datetime.now(merida_tz).replace(hour=23, minute=59, second=59, microsecond=0).isoformat()
+
+
+def make_offer(client, token: str, **overrides) -> dict:
     payload = {
         "title": "Mango de prueba",
         "description": "Oferta de prueba",
@@ -66,7 +72,7 @@ def make_offer(client, token: str, **overrides) -> dict:
         "price_cents": 4500,
         "original_price_cents": 7000,
         "stock": 5,
-        "expires_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+        "expires_at": same_day_expiry(),
     }
     payload.update(overrides)
     response = client.post("/api/offers", json=payload, headers=auth(token))
