@@ -83,11 +83,14 @@ def upgrade() -> None:
     op.create_index(op.f('ix_reservations_branch_id'), 'reservations', ['branch_id'], unique=False)
     # Data migration: keep existing records working with a default branch.
     op.execute("""INSERT INTO plans (id, name, description, price_cents, interval_months, branch_limit, features, is_active, created_at)
-                  VALUES (1, 'Demo', 'Plan de demostracion', 0, 1, 1, 'Ofertas basicas', 1, CURRENT_TIMESTAMP)""")
+                  VALUES (1, 'Demo', 'Plan de demostracion', 0, 1, 1, 'Ofertas basicas', TRUE, CURRENT_TIMESTAMP)""")
     op.execute("""INSERT INTO plans (id, name, description, price_cents, interval_months, branch_limit, features, is_active, created_at)
-                  VALUES (2, 'Local Pro', 'Plan profesional', 14900, 1, 10, 'Ofertas ilimitadas, sucursales, fidelizacion', 1, CURRENT_TIMESTAMP)""")
+                  VALUES (2, 'Local Pro', 'Plan profesional', 14900, 1, 10, 'Ofertas ilimitadas, sucursales, fidelizacion', TRUE, CURRENT_TIMESTAMP)""")
+    # Explicit ids do not advance PostgreSQL sequences; sync it to avoid duplicate keys.
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("SELECT setval(pg_get_serial_sequence('plans', 'id'), COALESCE((SELECT MAX(id) FROM plans), 1))")
     op.execute("""INSERT INTO branches (business_id, name, slug, is_active, is_default, created_at)
-                  SELECT id, 'Sucursal principal', slug || '-principal', 1, 1, CURRENT_TIMESTAMP FROM businesses""")
+                  SELECT id, 'Sucursal principal', slug || '-principal', TRUE, TRUE, CURRENT_TIMESTAMP FROM businesses""")
     op.execute("""UPDATE offers SET branch_id = (SELECT b.id FROM branches b WHERE b.business_id = offers.business_id LIMIT 1)
                   WHERE branch_id IS NULL""")
     op.execute("""UPDATE reservations SET branch_id = (SELECT o.branch_id FROM offers o WHERE o.id = reservations.offer_id)

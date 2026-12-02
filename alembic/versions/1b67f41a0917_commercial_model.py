@@ -63,11 +63,14 @@ def upgrade() -> None:
     op.execute("""INSERT INTO commercial_config (id, monthly_price_cents, annual_price_cents,
                   extra_branch_monthly_cents, extra_branch_annual_cents, trial_days, demo_enabled,
                   is_available, title, description, terms, updated_at)
-                  VALUES (1, 9900, 99000, 2900, 29000, 14, 1, 1,
+                  VALUES (1, 9900, 99000, 2900, 29000, 14, TRUE, TRUE,
                   'Una plataforma. Todas las herramientas.',
                   'Un solo plan con acceso completo. Elige mensual o anual; la primera sucursal está incluida.',
                   'Prueba gratuita de solo lectura. Los pagos se gestionan manualmente con el SuperAdmin.',
                   CURRENT_TIMESTAMP)""")
+    # Explicit id does not advance the PostgreSQL sequence; sync it to avoid duplicate keys.
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("SELECT setval(pg_get_serial_sequence('commercial_config', 'id'), COALESCE((SELECT MAX(id) FROM commercial_config), 1))")
     op.execute("UPDATE subscriptions SET period='monthly', price_cents=9900 WHERE period IS NULL OR period=''")
     op.execute("UPDATE subscriptions SET next_renewal_at = DATE(CURRENT_TIMESTAMP, '+1 month') WHERE status='active' AND next_renewal_at IS NULL")
     # ### end Alembic commands ###
