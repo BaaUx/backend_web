@@ -5,6 +5,7 @@ Revises: 5ed1a5687520
 Create Date: 2026-11-28 20:41:57.796035
 
 """
+from datetime import datetime, timedelta, timezone
 from typing import Sequence, Union
 
 from alembic import op
@@ -95,8 +96,12 @@ def upgrade() -> None:
                   WHERE branch_id IS NULL""")
     op.execute("""UPDATE reservations SET branch_id = (SELECT o.branch_id FROM offers o WHERE o.id = reservations.offer_id)
                   WHERE branch_id IS NULL""")
-    op.execute("""INSERT INTO subscriptions (business_id, plan_id, status, starts_at, expires_at, created_at)
-                  SELECT id, 2, 'active', CURRENT_TIMESTAMP, DATE(CURRENT_TIMESTAMP, '+1 year'), CURRENT_TIMESTAMP FROM businesses""")
+    subscription_expires_at = datetime.now(timezone.utc) + timedelta(days=365)
+    op.execute(
+        sa.text("""INSERT INTO subscriptions (business_id, plan_id, status, starts_at, expires_at, created_at)
+                   SELECT id, 2, 'active', CURRENT_TIMESTAMP, :expires_at, CURRENT_TIMESTAMP FROM businesses""")
+        .bindparams(sa.bindparam("expires_at", value=subscription_expires_at, type_=UTCDateTime()))
+    )
     from app.core.security import hash_password
     op.bulk_insert(__import__('sqlalchemy').table('super_admins',
         __import__('sqlalchemy').column('email'),

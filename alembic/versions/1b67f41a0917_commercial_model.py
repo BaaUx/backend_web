@@ -5,6 +5,7 @@ Revises: e373e2737def
 Create Date: 2026-11-28 21:22:21.929681
 
 """
+from datetime import datetime, timedelta, timezone
 from typing import Sequence, Union
 
 from alembic import op
@@ -72,7 +73,12 @@ def upgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
         op.execute("SELECT setval(pg_get_serial_sequence('commercial_config', 'id'), COALESCE((SELECT MAX(id) FROM commercial_config), 1))")
     op.execute("UPDATE subscriptions SET period='monthly', price_cents=9900 WHERE period IS NULL OR period=''")
-    op.execute("UPDATE subscriptions SET next_renewal_at = DATE(CURRENT_TIMESTAMP, '+1 month') WHERE status='active' AND next_renewal_at IS NULL")
+    next_renewal_at = datetime.now(timezone.utc) + timedelta(days=30)
+    op.execute(
+        sa.text("UPDATE subscriptions SET next_renewal_at = :next_renewal_at "
+                "WHERE status='active' AND next_renewal_at IS NULL")
+        .bindparams(sa.bindparam("next_renewal_at", value=next_renewal_at, type_=UTCDateTime()))
+    )
     # ### end Alembic commands ###
 
 
