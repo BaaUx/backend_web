@@ -59,13 +59,23 @@ def correct_delivery(
     return reservation_service.correct_delivery(db, admin, reservation_id)
 
 
+@router.post("/confirm-pickup/{code}", response_model=ReservationOut)
+def confirm_pickup_by_code(
+    code: str,
+    business: Business = Depends(get_current_business),
+    db: Session = Depends(get_db),
+):
+    return reservation_service.confirm_pickup(db, business, code)
+
+
 @router.post("/{reservation_id}/redeem", response_model=ReservationOut)
 def redeem_reservation(
     reservation_id: int,
     business: Business = Depends(get_current_business),
     db: Session = Depends(get_db),
 ):
-    return reservation_service.update_status(db, business, reservation_id, "picked_up")
+    reservation = reservation_service.get_reservation(db, business.id, reservation_id)
+    return reservation_service.confirm_pickup(db, business, reservation.public_code)
 
 
 @router.patch("/{reservation_id}/status", response_model=ReservationOut)

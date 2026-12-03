@@ -53,12 +53,17 @@ def test_public_reservation_flow_updates_stock_and_metrics(client, register):
     )
     assert created.status_code == 201, created.text
     reservation = created.json()
-    assert reservation["status"] == "pending"
+    assert reservation["status"] == "confirmed"
 
     detail = client.get(f"/api/public/offers/{offer['public_id']}")
     assert detail.status_code == 200
     assert detail.json()["available_units"] == 1
 
+    other = client.post(
+        "/api/customer/auth/register",
+        json={"email": "cliente4@baaux.mx", "password": "demo1234", "full_name": "Otro Cliente", "phone": "9997654321"},
+    )
+    assert other.status_code == 201
     too_many = client.post(
         f"/api/public/offers/{offer['public_id']}/reservations",
         json={
@@ -67,17 +72,10 @@ def test_public_reservation_flow_updates_stock_and_metrics(client, register):
             "quantity": 2,
             "pickup_at": pickup,
         },
-        headers=customer_headers,
+        headers=auth(other.json()["access_token"]),
     )
     assert too_many.status_code == 409
     assert too_many.json()["code"] == "insufficient_stock"
-
-    confirmed = client.patch(
-        f"/api/reservations/{reservation['id']}/status",
-        json={"status": "confirmed"},
-        headers=auth(token),
-    )
-    assert confirmed.status_code == 200
 
     picked = client.patch(
         f"/api/reservations/{reservation['id']}/status",

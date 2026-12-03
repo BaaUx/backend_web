@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,7 +14,10 @@ from app.schemas.offer import OfferCreate, OfferOut, OfferPublic, OfferUpdate
 from app.utils.text import short_code
 
 ACTIVE_RESERVATION_STATUSES = ("pending", "confirmed")
-LOCAL_TZ = ZoneInfo("America/Merida")
+try:
+    LOCAL_TZ = ZoneInfo("America/Merida")
+except ZoneInfoNotFoundError:
+    LOCAL_TZ = timezone(timedelta(hours=-6))
 
 
 def _assert_same_day(expires: datetime, now: datetime | None = None) -> None:
@@ -50,6 +53,11 @@ def _to_out(offer: Offer, reserved: int, views: int, reservations: int) -> Offer
         branch_id=offer.branch_id,
         max_per_customer=offer.max_per_customer,
         payment_mode=offer.payment_mode,
+        points_enabled=getattr(offer, "points_enabled", True),
+        points_award=getattr(offer, "points_award", 0),
+        redeem_enabled=getattr(offer, "redeem_enabled", False),
+        redeem_points_cost=getattr(offer, "redeem_points_cost", 0),
+        redeem_benefit=getattr(offer, "redeem_benefit", None),
         pickup_note=offer.pickup_note,
         status=offer.status,
         effective_status=effective_status(offer, reserved),
@@ -138,6 +146,11 @@ def create_offer(db: Session, business: Business, payload: OfferCreate) -> Offer
         branch_id=payload.branch_id or _default_branch_id(db, business.id),
         max_per_customer=payload.max_per_customer,
         payment_mode=payload.payment_mode,
+        points_enabled=payload.points_enabled,
+        points_award=payload.points_award,
+        redeem_enabled=payload.redeem_enabled,
+        redeem_points_cost=payload.redeem_points_cost,
+        redeem_benefit=payload.redeem_benefit,
         pickup_note=payload.pickup_note,
         expires_at=payload.expires_at,
     )
@@ -253,6 +266,11 @@ def _to_public(offer: Offer, reserved: int) -> OfferPublic:
         original_price_cents=offer.original_price_cents,
         available_units=max(offer.stock - reserved, 0),
         max_per_customer=offer.max_per_customer,
+        points_enabled=getattr(offer, "points_enabled", True),
+        points_award=getattr(offer, "points_award", 0),
+        redeem_enabled=getattr(offer, "redeem_enabled", False),
+        redeem_points_cost=getattr(offer, "redeem_points_cost", 0),
+        redeem_benefit=getattr(offer, "redeem_benefit", None),
         pickup_note=offer.pickup_note,
         status=effective_status(offer, reserved),
         expires_at=offer.expires_at,

@@ -25,8 +25,9 @@ class ReservationCreate(BaseModel):
     customer_name: str = Field(min_length=2, max_length=100)
     customer_phone: str = Field(min_length=10, max_length=30)
     quantity: int = Field(ge=1, le=20)
-    pickup_at: datetime
+    pickup_at: datetime | None = None
     notes: str | None = Field(default=None, max_length=1000)
+    redeem_points: bool = False
 
     @field_validator("customer_phone")
     @classmethod
@@ -38,7 +39,9 @@ class ReservationCreate(BaseModel):
 
     @field_validator("pickup_at")
     @classmethod
-    def pickup_in_future(cls, value: datetime) -> datetime:
+    def pickup_in_future(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return value
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)
         if value <= datetime.now(timezone.utc):
@@ -67,6 +70,9 @@ class ReservationOut(BaseModel):
     cancelled_at: datetime | None = None
     cancellation_reason: str | None = None
     customer_id: int | None = None
+    points_redeemed: int = 0
+    redeem_discount_cents: int = 0
+    points_awarded: int = 0
     offer: ReservationOfferOut
 
 
@@ -78,9 +84,13 @@ class PublicReservationOut(BaseModel):
     customer_name: str
     quantity: int
     pickup_at: datetime
+    expires_at: datetime | None = None
     notes: str | None
     status: str
     created_at: datetime
+    points_redeemed: int = 0
+    redeem_discount_cents: int = 0
+    points_awarded: int = 0
     offer: ReservationOfferOut
     business: PublicBusinessOut
 

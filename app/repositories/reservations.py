@@ -168,20 +168,104 @@ def customer_quantity_for_offer(
     )
 
 
-def expire_stale_pending(db: Session, business_id: int | None = None, grace_hours: int = 2) -> int:
-    """Release units held by pending requests whose pickup window has passed."""
-    from datetime import timedelta
+def get_for_customer(db: Session, reservation_id: int, customer_id: int) -> Reservation | None:
+    return db.scalar(
+        select(Reservation)
+        .options(joinedload(Reservation.offer).joinedload(Offer.business))
+        .where(Reservation.id == reservation_id, Reservation.customer_id == customer_id)
+    )
 
-    cutoff = utcnow() - timedelta(hours=grace_hours)
-    stmt = select(Reservation).where(
-        Reservation.status == "pending", Reservation.pickup_at < cutoff
+
+def get_for_customer_by_code(db: Session, code: str, customer_id: int) -> Reservation | None:
+    return db.scalar(
+        select(Reservation)
+        .options(joinedload(Reservation.offer).joinedload(Offer.business))
+        .where(Reservation.public_code == code.upper(), Reservation.customer_id == customer_id)
+    )
+
+
+def customer_cancel_count_recent(db: Session, customer_id: int, since: datetime) -> int:
+    return int(
+        db.scalar(
+            select(func.count(Reservation.id)).where(
+                Reservation.customer_id == customer_id,
+                Reservation.status == "cancelled",
+                Reservation.cancelled_at.is_not(None),
+                Reservation.cancelled_at >= since,
+            )
+        )
+        or 0
+    )
+
+
+def expire_stale_pending(db: Session, business_id: int | None = None, grace_hours: int = 2) -> int:
+    """Legacy name kept for compatibility; expires pending/confirmed reservations past deadline."""
+    return expire_overdue(db, business_id=business_id)
+
+
+def expire_overdue(db: Session, business_id: int | None = None) -> int:
+    """Expire pending/confirmed reservations whose pickup deadline (expires_at) passed.
+    Refunds redeemed points idempotently.
+    """
+    from app.models import Business, PointsMovement, LoyaltyAccount
+
+    now = utcnow()
+    stmt = (
+        select(Reservation)
+        .options(joinedload(Reservation.offer).joinedload(Offer.business))
+        .where(
+            Reservation.status.in_(("pending", "confirmed")),
+            Reservation.expires_at.is_not(None),
+            Reservation.expires_at < now,
+        )
     )
     if business_id is not None:
-        stmt = stmt.join(Offer, Offer.id == Reservation.offer_id).where(
-            Offer.business_id == business_id
-        )
+        stmt = stmt.join(Offer, Offer.id == Reservation.offer_id).where(Offer.business_id == business_id)
     expired = 0
     for reservation in db.scalars(stmt).all():
+        if reservation.status not in ("pending", "confirmed"):
+            continue
+        # refund redeemed points idempotently
+        pts = int(getattr(reservation, "points_redeemed", 0) or 0)
+        cid = reservation.customer_id
+        if pts > 0 and cid:
+            business = reservation.offer.business
+            if business and business.loyalty_enabled:
+                existing_refund = db.scalar(
+                    select(PointsMovement.id).join(LoyaltyAccount, LoyaltyAccount.id == PointsMovement.account_id)
+                    .where(
+                        LoyaltyAccount.customer_id == cid,
+                        LoyaltyAccount.business_id == business.id,
+                        PointsMovement.reason == "devolucion_canje",
+                        PointsMovement.reference == reservation.public_code,
+                    )
+                )
+                reserved_mv = db.scalar(
+                    select(PointsMovement.id).join(LoyaltyAccount, LoyaltyAccount.id == PointsMovement.account_id)
+                    .where(
+                        LoyaltyAccount.customer_id == cid,
+                        LoyaltyAccount.business_id == business.id,
+                        PointsMovement.reason == "canje_reserva",
+                        PointsMovement.reference == reservation.public_code,
+                    )
+                )
+                if reserved_mv and not existing_refund:
+                    account = db.scalar(
+                        select(LoyaltyAccount).where(
+                            LoyaltyAccount.customer_id == cid, LoyaltyAccount.business_id == business.id
+                        )
+                    )
+                    if account:
+                        account.points += pts
+                        db.add(PointsMovement(account_id=account.id, delta=pts, reason="devolucion_canje", reference=reservation.public_code))
         reservation.status = "expired"
+        reservation.updated_at = now
         expired += 1
+        try:
+            from app.services import notifications as _notif
+            _notif.notify_reservation_expired(db, reservation)
+        except Exception:
+            pass
+    if expired:
+        db.flush()
     return expired

@@ -1,5 +1,6 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,10 +16,29 @@ from app.core.ratelimit import RateLimitMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.db.base import Base
 from app.db.seed import seed_demo_data
-from app.db.session import engine
+from app.db.session import SessionLocal, engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("baaux")
+
+
+async def _reservation_expiry_loop():
+    from app.repositories import reservations as reservation_repo
+    while True:
+        try:
+            db = SessionLocal()
+            try:
+                n = reservation_repo.expire_overdue(db)
+                if n:
+                    db.commit()
+                    logger.info("Expired %s overdue reservations", n)
+                else:
+                    db.rollback()
+            finally:
+                db.close()
+        except Exception:
+            logger.exception("Reservation expiry sweep failed")
+        await asyncio.sleep(60)
 
 
 @asynccontextmanager
@@ -28,7 +48,13 @@ async def lifespan(_: FastAPI):
         Base.metadata.create_all(bind=engine)
     if settings.seed_demo:
         seed_demo_data()
-    yield
+    task = asyncio.create_task(_reservation_expiry_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(

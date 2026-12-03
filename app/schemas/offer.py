@@ -1,9 +1,12 @@
-from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-LOCAL_TZ = ZoneInfo("America/Merida")
+try:
+    LOCAL_TZ = ZoneInfo("America/Merida")
+except ZoneInfoNotFoundError:
+    LOCAL_TZ = timezone(timedelta(hours=-6))
 
 from app.schemas.business import PublicBusinessOut
 
@@ -21,6 +24,11 @@ class OfferBase(BaseModel):
     branch_id: int | None = Field(default=None)
     max_per_customer: int = Field(default=0, ge=0, le=100)
     payment_mode: str = Field(default="in_store", pattern="^(in_store|prepaid)$")
+    points_enabled: bool = True
+    points_award: int = Field(default=0, ge=0, le=100000)
+    redeem_enabled: bool = False
+    redeem_points_cost: int = Field(default=0, ge=0, le=100000)
+    redeem_benefit: str | None = Field(default=None, max_length=255)
     pickup_note: str | None = Field(default=None, max_length=1000)
     expires_at: datetime
 
@@ -58,6 +66,11 @@ class OfferUpdate(BaseModel):
     branch_id: int | None = Field(default=None)
     max_per_customer: int | None = Field(default=None, ge=0, le=100)
     payment_mode: str | None = Field(default=None, pattern="^(in_store|prepaid)$")
+    points_enabled: bool | None = None
+    points_award: int | None = Field(default=None, ge=0, le=100000)
+    redeem_enabled: bool | None = None
+    redeem_points_cost: int | None = Field(default=None, ge=0, le=100000)
+    redeem_benefit: str | None = Field(default=None, max_length=255)
     pickup_note: str | None = Field(default=None, max_length=1000)
     expires_at: datetime | None = None
     status: str | None = Field(default=None, pattern="^(active|paused|closed)$")
@@ -78,6 +91,11 @@ class OfferOut(BaseModel):
     branch_id: int | None = None
     max_per_customer: int = 0
     payment_mode: str = "in_store"
+    points_enabled: bool = True
+    points_award: int = 0
+    redeem_enabled: bool = False
+    redeem_points_cost: int = 0
+    redeem_benefit: str | None = None
     pickup_note: str | None
     status: str
     effective_status: str
@@ -101,6 +119,11 @@ class OfferPublic(BaseModel):
     original_price_cents: int
     available_units: int
     max_per_customer: int = 0
+    points_enabled: bool = True
+    points_award: int = 0
+    redeem_enabled: bool = False
+    redeem_points_cost: int = 0
+    redeem_benefit: str | None = None
     pickup_note: str | None
     status: str
     expires_at: datetime

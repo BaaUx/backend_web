@@ -1,8 +1,9 @@
 import re
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import ConflictError, NotFoundError
 from app.db.base import utcnow
@@ -18,14 +19,19 @@ from app.schemas.reservation import (
     ReservationOut,
 )
 from app.services.offers import effective_status
-from app.services import loyalty
+from app.services import loyalty, notifications
 from app.utils.text import reservation_code
 
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
-    "pending": {"confirmed", "rejected", "cancelled", "picked_up"},
-    "confirmed": {"picked_up", "cancelled"},
+    "pending": {"confirmed", "rejected", "cancelled", "picked_up", "expired"},
+    "confirmed": {"picked_up", "cancelled", "expired"},
 }
-LOCAL_TZ = ZoneInfo("America/Merida")
+RESERVATION_HOLD_HOURS = 1
+MAX_CANCELS_PER_DAY = 3
+try:
+    LOCAL_TZ = ZoneInfo("America/Merida")
+except ZoneInfoNotFoundError:
+    LOCAL_TZ = timezone(timedelta(hours=-6))
 
 
 def normalize_phone(value: str) -> str:
@@ -69,8 +75,33 @@ def to_out(reservation: Reservation) -> ReservationOut:
         cancelled_at=reservation.cancelled_at,
         cancellation_reason=reservation.cancellation_reason,
         customer_id=reservation.customer_id,
+        points_redeemed=getattr(reservation, "points_redeemed", 0) or 0,
+        redeem_discount_cents=getattr(reservation, "redeem_discount_cents", 0) or 0,
+        points_awarded=getattr(reservation, "points_awarded", 0) or 0,
         offer=_offer_summary(reservation.offer),
     )
+
+
+def _sweep(db: Session, business_id: int | None = None) -> None:
+    expired = reservation_repo.expire_overdue(db, business_id=business_id)
+    # near-expiry notifications (15 min window)
+    now = utcnow()
+    soon = now + timedelta(minutes=15)
+    stmt = select(Reservation).options(joinedload(Reservation.offer).joinedload(Offer.business)).where(
+        Reservation.status == "confirmed",
+        Reservation.expires_at.is_not(None),
+        Reservation.expires_at > now,
+        Reservation.expires_at <= soon,
+    )
+    if business_id is not None:
+        stmt = stmt.join(Offer, Offer.id == Reservation.offer_id).where(Offer.business_id == business_id)
+    for r in db.scalars(stmt).all():
+        notifications.notify_near_expiry(db, r)
+    if expired:
+        # notify expired ones - find recently expired? easier: we can't know which; but dedupe_key protects.
+        # We already marked them; to notify, query expired with updated_at ~ now is unreliable.
+        # Better: handle notification inside expire_overdue. For now, skip here; I'll patch repo.
+        pass
 
 
 def list_reservations(
@@ -83,22 +114,18 @@ def list_reservations(
     page: int = 1,
     page_size: int = 10,
 ) -> Page[ReservationOut]:
-    reservation_repo.expire_stale_pending(db, business_id)
+    _sweep(db, business_id)
     db.commit()
     rows, total = reservation_repo.paginate(
         db, business_id, status=status, q=q, offer_id=offer_id, page=page, page_size=page_size
     )
     pages = (total + page_size - 1) // page_size
-    return Page(
-        items=[to_out(row) for row in rows],
-        total=total,
-        page=page,
-        page_size=page_size,
-        pages=pages,
-    )
+    return Page(items=[to_out(row) for row in rows], total=total, page=page, page_size=page_size, pages=pages)
 
 
 def get_reservation(db: Session, business_id: int, reservation_id: int) -> ReservationOut:
+    _sweep(db, business_id)
+    db.commit()
     reservation = reservation_repo.get_owned(db, reservation_id, business_id)
     if not reservation:
         raise NotFoundError("La reserva no existe.")
@@ -108,6 +135,13 @@ def get_reservation(db: Session, business_id: int, reservation_id: int) -> Reser
 def create_public(
     db: Session, offer: Offer, payload: ReservationCreate, customer_id: int | None = None
 ) -> ReservationOut:
+    # Atomic: lock offer row to prevent oversell
+    locked_offer = db.scalar(select(Offer).where(Offer.id == offer.id).with_for_update())
+    if not locked_offer:
+        raise NotFoundError("Esta oferta ya no está disponible.")
+    offer = locked_offer
+
+    _sweep(db, offer.business_id)
     now = utcnow()
     reserved = offer_repo.reserved_units(db, offer.id)
     status_value = effective_status(offer, reserved, now)
@@ -124,7 +158,6 @@ def create_public(
             raise ConflictError("Esta oferta ya fue apartada por otros clientes.", "insufficient_stock")
         raise ConflictError(f"Solo quedan {available} unidades disponibles.", "insufficient_stock")
 
-    # Per-customer limit (by customer account or phone)
     max_per = getattr(offer, "max_per_customer", 0) or 0
     if max_per > 0:
         existing_qty = reservation_repo.customer_quantity_for_offer(
@@ -136,32 +169,46 @@ def create_public(
                 "per_customer_limit",
             )
 
-    pickup = payload.pickup_at
-    if pickup.tzinfo is None:
-        pickup = pickup.replace(tzinfo=timezone.utc)
-    if pickup <= now:
-        raise ConflictError("La hora de recogida debe ser futura.", "invalid_pickup")
-    offer_expires = offer.expires_at if offer.expires_at.tzinfo else offer.expires_at.replace(tzinfo=timezone.utc)
-    if pickup.astimezone(LOCAL_TZ).date() != offer_expires.astimezone(LOCAL_TZ).date():
-        raise ConflictError("La recogida debe ser el mismo día de la oferta.", "invalid_pickup_day")
-    if pickup > offer_expires:
-        raise ConflictError("La hora de recogida debe ser antes de que venza la oferta.", "pickup_after_expiry")
-
     phone = normalize_phone(payload.customer_phone)
     if reservation_repo.duplicate_pending(db, offer.id, phone):
         raise ConflictError(
-            "Ya tienes una solicitud activa para esta oferta. Revisa tu código de reserva.",
+            "Ya tienes un apartado activo para esta oferta. Revisa Mis pedidos.",
             "duplicate_reservation",
         )
+    if customer_id is not None:
+        existing_customer = db.scalar(
+            select(Reservation.id).where(
+                Reservation.offer_id == offer.id,
+                Reservation.customer_id == customer_id,
+                Reservation.status.in_(("pending", "confirmed")),
+            )
+        )
+        if existing_customer:
+            raise ConflictError("Ya tienes un apartado activo para esta oferta.", "duplicate_reservation")
+
+    # 1-hour pickup deadline from reservation creation
+    expires_at = now + timedelta(hours=RESERVATION_HOLD_HOURS)
+    pickup = expires_at  # deadline is the pickup limit
+
+    points_redeemed = 0
+    redeem_discount_cents = 0
+    if getattr(payload, "redeem_points", False):
+        if not customer_id:
+            raise ConflictError("Debes iniciar sesión para canjear puntos.", "redeem_auth_required")
+        if not getattr(offer, "redeem_enabled", False) or int(getattr(offer, "redeem_points_cost", 0) or 0) <= 0:
+            raise ConflictError("Esta oferta no permite canje de puntos.", "redeem_not_available")
+        business = db.get(Business, offer.business_id)
+        if not business or not business.loyalty_enabled:
+            raise ConflictError("El programa de puntos no está disponible.", "loyalty_disabled")
+        points_redeemed = int(offer.redeem_points_cost)
+        # discount is informational: full offer price for the reservation quantity as benefit cap
+        redeem_discount_cents = min(offer.price_cents * payload.quantity, offer.price_cents * payload.quantity)
 
     code = reservation_code()
     while reservation_repo.get_by_code(db, code):
         code = reservation_code()
 
-    expires_at = pickup + timedelta(hours=2)
     payment_mode = getattr(offer, "payment_mode", "in_store") or "in_store"
-    payment_status = "pending"
-
     reservation = Reservation(
         offer_id=offer.id,
         branch_id=offer.branch_id,
@@ -173,20 +220,43 @@ def create_public(
         pickup_at=pickup,
         expires_at=expires_at,
         notes=payload.notes,
-        status="pending",
-        payment_status=payment_status,
+        status="confirmed",
+        payment_status="pending",
+        confirmed_at=now,
+        points_redeemed=points_redeemed,
+        redeem_discount_cents=redeem_discount_cents,
     )
     db.add(reservation)
+    db.flush()  # reserve units visible inside tx
+
+    # recheck after flush for safety
+    reserved_after = offer_repo.reserved_units(db, offer.id)
+    if reserved_after > offer.stock:
+        db.rollback()
+        raise ConflictError("Ya no quedan unidades disponibles.", "insufficient_stock")
+
+    if points_redeemed > 0 and customer_id:
+        business = db.get(Business, offer.business_id)
+        loyalty.reserve_redeem_for_reservation(db, customer_id, business, points_redeemed, code)
+
     db.commit()
     db.refresh(reservation)
     reservation.offer = offer
+    try:
+        notifications.notify_reservation_confirmed(db, reservation)
+        db.commit()
+    except Exception:
+        db.rollback()
     return to_out(reservation)
 
 
 def update_status(db: Session, business: Business, reservation_id: int, new_status: str) -> ReservationOut:
+    _sweep(db, business.id)
     reservation = reservation_repo.get_owned(db, reservation_id, business.id)
     if not reservation:
         raise NotFoundError("La reserva no existe.")
+    if reservation.status == new_status:
+        return to_out(reservation)
 
     allowed = ALLOWED_TRANSITIONS.get(reservation.status, set())
     if new_status not in allowed:
@@ -198,39 +268,140 @@ def update_status(db: Session, business: Business, reservation_id: int, new_stat
     now = utcnow()
     was_picked = reservation.status == "picked_up"
     if new_status == "picked_up":
+        if reservation.expires_at and reservation.expires_at < now:
+            reservation.status = "expired"
+            db.commit()
+            raise ConflictError("Este apartado ya venció.", "reservation_expired")
         if reservation.offer.stock < reservation.quantity:
             raise ConflictError("El stock de la oferta no permite cerrar esta recogida.", "insufficient_stock")
         reservation.offer.stock -= reservation.quantity
         reservation.picked_up_at = now
         reservation.redeemed_at = now
         reservation.payment_status = "paid"
-        loyalty.award_for_pickup(
+        awarded = loyalty.award_for_pickup(
             db, reservation.customer_id, business,
-            reservation.offer.price_cents * reservation.quantity, reservation.public_code,
+            reservation.offer.price_cents * reservation.quantity, reservation.public_code, offer=reservation.offer,
         )
+        if awarded:
+            reservation.points_awarded = awarded
     elif new_status == "confirmed":
         reservation.confirmed_at = now
     elif new_status == "cancelled":
         reservation.cancelled_at = now
         reservation.cancellation_reason = reservation.cancellation_reason or "Cancelada por el comercio."
+        if reservation.points_redeemed and reservation.customer_id:
+            loyalty.refund_redeem_for_reservation(db, reservation.customer_id, business, reservation.points_redeemed, reservation.public_code)
         if was_picked:
             loyalty.reverse_for_cancellation(
                 db, reservation.customer_id, business,
-                reservation.offer.price_cents * reservation.quantity, reservation.public_code,
+                reservation.offer.price_cents * reservation.quantity, reservation.public_code, offer=reservation.offer,
             )
+    elif new_status == "expired":
+        if reservation.points_redeemed and reservation.customer_id:
+            loyalty.refund_redeem_for_reservation(db, reservation.customer_id, business, reservation.points_redeemed, reservation.public_code)
 
     reservation.status = new_status
     db.commit()
     db.refresh(reservation)
+    try:
+        if new_status == "picked_up":
+            notifications.notify_reservation_picked_up(db, reservation, getattr(reservation, "points_awarded", 0) or 0)
+        elif new_status == "cancelled":
+            notifications.notify_reservation_cancelled(db, reservation, by="business")
+        elif new_status == "expired":
+            notifications.notify_reservation_expired(db, reservation)
+        db.commit()
+    except Exception:
+        db.rollback()
     return to_out(reservation)
 
 
-def correct_delivery(db: Session, admin: Business, reservation_id: int) -> ReservationOut:
-    """Admin-only correction of a delivery confirmed by mistake.
+def cancel_by_customer(db: Session, customer_id: int, code: str) -> ReservationOut:
+    reservation = reservation_repo.get_for_customer_by_code(db, code, customer_id)
+    if not reservation:
+        raise NotFoundError("No encontramos este apartado.")
+    _sweep(db, reservation.offer.business_id)
+    db.refresh(reservation)
+    if reservation.status in ("picked_up",):
+        raise ConflictError("No puedes cancelar un apartado que ya fue recogido.", "invalid_cancel")
+    if reservation.status in ("expired", "cancelled", "rejected"):
+        raise ConflictError("Este apartado ya no se puede cancelar.", "invalid_cancel")
+    if reservation.status not in ("pending", "confirmed"):
+        raise ConflictError("Este apartado no se puede cancelar.", "invalid_cancel")
 
-    Restores stock, returns the reservation to confirmed, reverses the points
-    awarded for the pickup and writes an audit record. All changes commit together.
-    """
+    recent_cutoff = utcnow() - timedelta(hours=24)
+    cancels = reservation_repo.customer_cancel_count_recent(db, customer_id, recent_cutoff)
+    if cancels >= MAX_CANCELS_PER_DAY:
+        raise ConflictError("Has alcanzado el límite de cancelaciones por hoy. Intenta más tarde.", "cancel_limit")
+
+    if reservation.points_redeemed and reservation.customer_id:
+        business = db.get(Business, reservation.offer.business_id)
+        if business:
+            loyalty.refund_redeem_for_reservation(db, reservation.customer_id, business, reservation.points_redeemed, reservation.public_code)
+    reservation.status = "cancelled"
+    reservation.cancelled_at = utcnow()
+    reservation.cancellation_reason = "Cancelada por el cliente."
+    db.commit()
+    db.refresh(reservation)
+    try:
+        notifications.notify_reservation_cancelled(db, reservation, by="customer")
+        db.commit()
+    except Exception:
+        db.rollback()
+    return to_out(reservation)
+
+
+def confirm_pickup(db: Session, business: Business, code: str) -> ReservationOut:
+    _sweep(db, business.id)
+    reservation = reservation_repo.get_by_code(db, code)
+    if not reservation or reservation.offer.business_id != business.id:
+        raise NotFoundError("No encontramos este apartado en tu comercio.")
+    if reservation.status == "picked_up":
+        raise ConflictError("Este apartado ya fue recogido.", "already_picked_up")
+    if reservation.status in ("cancelled", "rejected"):
+        raise ConflictError("Este apartado fue cancelado y no se puede validar.", "invalid_pickup")
+    if reservation.status == "expired" or (reservation.expires_at and reservation.expires_at < utcnow()):
+        reservation.status = "expired"
+        db.commit()
+        raise ConflictError("Este apartado ya venció.", "reservation_expired")
+    if reservation.status not in ("pending", "confirmed"):
+        raise ConflictError("Este apartado no se puede validar.", "invalid_pickup")
+
+    # lock reservation row for idempotent pickup
+    locked = db.scalar(select(Reservation).where(Reservation.id == reservation.id).with_for_update())
+    if not locked:
+        raise NotFoundError("No encontramos este apartado.")
+    if locked.status == "picked_up":
+        raise ConflictError("Este apartado ya fue recogido.", "already_picked_up")
+    if locked.status not in ("pending", "confirmed"):
+        raise ConflictError("Este apartado no se puede validar.", "invalid_pickup")
+
+    now = utcnow()
+    if locked.offer.stock < locked.quantity:
+        raise ConflictError("El stock de la oferta no permite cerrar esta recogida.", "insufficient_stock")
+    locked.offer.stock -= locked.quantity
+    locked.status = "picked_up"
+    locked.picked_up_at = now
+    locked.redeemed_at = now
+    locked.payment_status = "paid"
+    awarded = loyalty.award_for_pickup(
+        db, locked.customer_id, business,
+        locked.offer.price_cents * locked.quantity, locked.public_code, offer=locked.offer,
+    )
+    if awarded:
+        locked.points_awarded = awarded
+    db.commit()
+    db.refresh(locked)
+    try:
+        notifications.notify_reservation_picked_up(db, locked, awarded)
+        db.commit()
+    except Exception:
+        db.rollback()
+    return to_out(locked)
+
+
+def correct_delivery(db: Session, admin: Business, reservation_id: int) -> ReservationOut:
+    """Admin-only correction of a delivery confirmed by mistake."""
     reservation = db.get(Reservation, reservation_id)
     if not reservation:
         raise NotFoundError("La reserva no existe.")
@@ -246,7 +417,7 @@ def correct_delivery(db: Session, admin: Business, reservation_id: int) -> Reser
     loyalty.reverse_for_cancellation(
         db, reservation.customer_id, owner,
         offer.price_cents * reservation.quantity,
-        f"correccion:{reservation.public_code}",
+        f"correccion:{reservation.public_code}", offer=offer,
     )
     db.add(AuditLog(
         actor_user_id=admin.owner_id,
@@ -267,16 +438,13 @@ def lookup_for_business(db: Session, business: Business, query: str) -> list[Res
     query = (query or "").strip()
     if not query:
         return []
-    # Code lookup first
+    _sweep(db, business.id)
+    db.commit()
     if query.upper().startswith("BAA-") or len(query) <= 12:
         reservation = reservation_repo.get_by_code(db, query)
         if reservation and reservation.offer.business_id == business.id:
-            reservation_repo.expire_stale_pending(db, business.id)
-            db.commit()
             return [to_out(reservation)]
     rows, _ = reservation_repo.paginate(db, business.id, q=query, page=1, page_size=20)
-    reservation_repo.expire_stale_pending(db, business.id)
-    db.commit()
     return [to_out(r) for r in rows]
 
 
@@ -284,6 +452,10 @@ def public_lookup(db: Session, code: str) -> PublicReservationOut:
     reservation = reservation_repo.get_by_code(db, code)
     if not reservation:
         raise NotFoundError("No encontramos una reserva con ese código.")
+    # sweep only this business
+    reservation_repo.expire_overdue(db, business_id=reservation.offer.business_id)
+    db.commit()
+    db.refresh(reservation)
     business = reservation.offer.business
     return PublicReservationOut(
         public_code=reservation.public_code,
@@ -291,6 +463,7 @@ def public_lookup(db: Session, code: str) -> PublicReservationOut:
         customer_name=reservation.customer_name,
         quantity=reservation.quantity,
         pickup_at=reservation.pickup_at,
+        expires_at=reservation.expires_at,
         notes=reservation.notes,
         status=reservation.status,
         created_at=reservation.created_at,
@@ -311,5 +484,5 @@ def public_lookup(db: Session, code: str) -> PublicReservationOut:
 
 
 def set_stale_expired(db: Session, business_id: int | None = None) -> None:
-    reservation_repo.expire_stale_pending(db, business_id)
+    _sweep(db, business_id)
     db.commit()

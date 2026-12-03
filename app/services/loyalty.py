@@ -28,9 +28,22 @@ def move(db: Session, customer_id: int, business: Business, delta: int, reason: 
     db.add(PointsMovement(account_id=account.id, delta=delta, reason=reason, reference=reference))
 
 
-def award_for_pickup(db: Session, customer_id: int, business: Business, amount_cents: int, reference: str) -> None:
+def points_for_offer(business: Business, amount_cents: int, offer=None) -> int:
+    if not business.loyalty_enabled:
+        return 0
+    if offer is not None and not getattr(offer, "points_enabled", True):
+        return 0
+    if offer is not None and getattr(offer, "points_award", 0) > 0:
+        return int(offer.points_award)
+    return business.points_per_purchase + (amount_cents // 100) * business.points_per_currency
+
+
+def award_for_pickup(db: Session, customer_id: int, business: Business, amount_cents: int, reference: str, offer=None) -> int:
     if not business.loyalty_enabled or customer_id is None:
-        return
+        return 0
+    points = points_for_offer(business, amount_cents, offer)
+    if points <= 0:
+        return 0
     existing = db.scalar(
         select(PointsMovement.id).join(LoyaltyAccount, LoyaltyAccount.id == PointsMovement.account_id)
         .where(
@@ -41,13 +54,64 @@ def award_for_pickup(db: Session, customer_id: int, business: Business, amount_c
         )
     )
     if existing:
+        return 0
+    move(db, customer_id, business, points, "compra", reference)
+    return points
+
+
+def reserve_redeem_for_reservation(db: Session, customer_id: int, business: Business, points: int, reference: str) -> None:
+    if points <= 0 or customer_id is None:
         return
-    points = business.points_per_purchase + (amount_cents // 100) * business.points_per_currency
-    if points > 0:
-        move(db, customer_id, business, points, "compra", reference)
+    existing = db.scalar(
+        select(PointsMovement.id).join(LoyaltyAccount, LoyaltyAccount.id == PointsMovement.account_id)
+        .where(
+            LoyaltyAccount.customer_id == customer_id,
+            LoyaltyAccount.business_id == business.id,
+            PointsMovement.reason == "canje_reserva",
+            PointsMovement.reference == reference,
+        )
+    )
+    if existing:
+        return
+    account = account_for(db, customer_id, business.id)
+    if account.points < points:
+        raise ConflictError("No tienes suficientes puntos para este canje.", "insufficient_points")
+    account.points -= points
+    db.add(PointsMovement(account_id=account.id, delta=-points, reason="canje_reserva", reference=reference))
 
 
-def reverse_for_cancellation(db: Session, customer_id: int, business: Business, amount_cents: int, reference: str) -> None:
+def refund_redeem_for_reservation(db: Session, customer_id: int, business: Business, points: int, reference: str) -> None:
+    if points <= 0 or customer_id is None:
+        return
+    existing = db.scalar(
+        select(PointsMovement.id).join(LoyaltyAccount, LoyaltyAccount.id == PointsMovement.account_id)
+        .where(
+            LoyaltyAccount.customer_id == customer_id,
+            LoyaltyAccount.business_id == business.id,
+            PointsMovement.reason == "devolucion_canje",
+            PointsMovement.reference == reference,
+        )
+    )
+    if existing:
+        return
+    # only refund if there was a reserve
+    reserved = db.scalar(
+        select(PointsMovement.id).join(LoyaltyAccount, LoyaltyAccount.id == PointsMovement.account_id)
+        .where(
+            LoyaltyAccount.customer_id == customer_id,
+            LoyaltyAccount.business_id == business.id,
+            PointsMovement.reason == "canje_reserva",
+            PointsMovement.reference == reference,
+        )
+    )
+    if not reserved:
+        return
+    account = account_for(db, customer_id, business.id)
+    account.points += points
+    db.add(PointsMovement(account_id=account.id, delta=points, reason="devolucion_canje", reference=reference))
+
+
+def reverse_for_cancellation(db: Session, customer_id: int, business: Business, amount_cents: int, reference: str, offer=None) -> None:
     if not business.loyalty_enabled or customer_id is None:
         return
     existing = db.scalar(
@@ -61,7 +125,10 @@ def reverse_for_cancellation(db: Session, customer_id: int, business: Business, 
     )
     if existing:
         return
-    points = business.points_per_purchase + (amount_cents // 100) * business.points_per_currency
+    if offer is not None and getattr(offer, "points_award", 0) > 0 and getattr(offer, "points_enabled", True):
+        points = int(offer.points_award)
+    else:
+        points = business.points_per_purchase + (amount_cents // 100) * business.points_per_currency
     if points > 0:
         move(db, customer_id, business, -points, "cancelacion", reference)
 

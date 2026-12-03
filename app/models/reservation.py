@@ -30,6 +30,9 @@ class Reservation(Base):
     redeemed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL", name="fk_reservations_redeemed_by_user"), nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     cancellation_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    points_redeemed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    redeem_discount_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    points_awarded: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     offer: Mapped["Offer"] = relationship(back_populates="reservations")  # noqa: F821
     customer: Mapped["Customer | None"] = relationship()  # noqa: F821
