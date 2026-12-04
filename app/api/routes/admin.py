@@ -13,6 +13,31 @@ from app.models import AuditLog, Business, Customer, Offer, Reservation, User
 router = APIRouter(prefix="/admin", tags=["Administración"])
 
 
+class BusinessStatusIn(BaseModel):
+    is_active: bool | None = None
+
+
+class AssignPlanIn(BaseModel):
+    business_id: int = Field(ge=1)
+    plan_id: int = Field(ge=1)
+
+
+class SubscriptionStatusIn(BaseModel):
+    status: str = Field(pattern="^(trial|active|pending|expired|suspended|cancelled)$")
+
+
+class SubscriptionPeriodIn(BaseModel):
+    period: str = Field(pattern="^(monthly|annual)$")
+
+
+class DemoExtendIn(BaseModel):
+    days: int = Field(default=7, ge=1, le=3650)
+
+
+class ContractStatusIn(BaseModel):
+    status: str = Field(min_length=2, max_length=30)
+
+
 @router.get("/overview")
 def overview(_=Depends(get_current_superadmin), db: Session = Depends(get_db)):
     return {
@@ -93,31 +118,6 @@ class PlanIn(BaseModel):
     interval_months: int = Field(default=1, ge=1)
     branch_limit: int = Field(default=1, ge=1)
     features: str | None = Field(default=None, max_length=1000)
-
-
-class BusinessStatusIn(BaseModel):
-    is_active: bool | None = None
-
-
-class AssignPlanIn(BaseModel):
-    business_id: int = Field(ge=1)
-    plan_id: int = Field(ge=1)
-
-
-class SubscriptionStatusIn(BaseModel):
-    status: str = Field(pattern="^(trial|active|pending|expired|suspended|cancelled)$")
-
-
-class SubscriptionPeriodIn(BaseModel):
-    period: str = Field(pattern="^(monthly|annual)$")
-
-
-class DemoExtendIn(BaseModel):
-    days: int = Field(default=7, ge=1, le=3650)
-
-
-class ContractStatusIn(BaseModel):
-    status: str = Field(min_length=2, max_length=30)
 
 
 @router.get("/summary")
