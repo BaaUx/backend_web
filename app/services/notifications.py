@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.base import utcnow
@@ -24,11 +25,13 @@ def _create(db: Session, *, recipient_role: str, type: str, title: str, body: st
         data=json.dumps(data, ensure_ascii=False) if data else None,
         dedupe_key=dedupe_key,
     )
-    db.add(n)
     try:
-        db.flush()
-    except Exception:
-        db.rollback()
+        # Isolated savepoint: a duplicate key collision must not roll back the caller's
+        # pending changes (e.g. the reservation being confirmed in the same session).
+        with db.begin_nested():
+            db.add(n)
+            db.flush()
+    except IntegrityError:
         if dedupe_key:
             existing = db.scalar(select(Notification.id).where(Notification.dedupe_key == dedupe_key))
             if existing:

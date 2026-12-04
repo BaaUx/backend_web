@@ -24,7 +24,7 @@ def register(payload: CustomerRegisterRequest, db: Session = Depends(get_db)) ->
     customer, token = customer_auth_service.register(db, payload)
     return CustomerTokenResponse(
         access_token=token,
-        customer=CustomerOut(id=customer.id, email=customer.email, full_name=customer.full_name, phone=customer.phone),
+        customer=_out(customer),
     )
 
 
@@ -33,7 +33,7 @@ def login(payload: CustomerLoginRequest, db: Session = Depends(get_db)) -> Custo
     customer, token = customer_auth_service.login(db, payload)
     return CustomerTokenResponse(
         access_token=token,
-        customer=CustomerOut(id=customer.id, email=customer.email, full_name=customer.full_name, phone=customer.phone),
+        customer=_out(customer),
     )
 
 

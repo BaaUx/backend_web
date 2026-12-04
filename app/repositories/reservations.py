@@ -1,10 +1,14 @@
 from datetime import datetime
 
+import logging
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.db.base import utcnow
 from app.models import Offer, Reservation
+
+logger = logging.getLogger("baaux.reservations")
 
 
 def get_owned(db: Session, reservation_id: int, business_id: int) -> Reservation | None:
@@ -265,7 +269,7 @@ def expire_overdue(db: Session, business_id: int | None = None) -> int:
             from app.services import notifications as _notif
             _notif.notify_reservation_expired(db, reservation)
         except Exception:
-            pass
+            logger.exception("No se pudo notificar la reserva vencida %s", reservation.public_code)
     if expired:
         db.flush()
     return expired

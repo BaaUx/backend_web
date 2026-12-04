@@ -19,6 +19,14 @@ class RewardIn(BaseModel):
     stock: int = Field(ge=0, le=100000)
 
 
+class LoyaltyConfigIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    loyalty_enabled: bool | None = None
+    points_per_currency: int | None = Field(default=None, ge=0, le=100000)
+    points_per_purchase: int | None = Field(default=None, ge=0, le=100000)
+
+
 @router.get("/customer/points")
 def my_points(customer: Customer = Depends(get_current_customer), db: Session = Depends(get_db)):
     return loyalty_service.balances(db, customer.id)
@@ -56,9 +64,8 @@ def business_movements(business: Business = Depends(get_current_business), db: S
 
 
 @router.patch("/business/loyalty")
-def configure_loyalty(payload: dict, business: Business = Depends(get_current_business), db: Session = Depends(get_db)):
-    business.loyalty_enabled = bool(payload.get("loyalty_enabled", business.loyalty_enabled))
-    business.points_per_currency = int(payload.get("points_per_currency", business.points_per_currency))
-    business.points_per_purchase = int(payload.get("points_per_purchase", business.points_per_purchase))
+def configure_loyalty(payload: LoyaltyConfigIn, business: Business = Depends(get_current_business), db: Session = Depends(get_db)):
+    for field, value in payload.model_dump(exclude_none=True).items():
+        setattr(business, field, value)
     db.commit()
     return {"loyalty_enabled": business.loyalty_enabled, "points_per_currency": business.points_per_currency, "points_per_purchase": business.points_per_purchase}

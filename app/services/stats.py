@@ -92,7 +92,7 @@ def dashboard(db: Session, business_id: int) -> DashboardOut:
         offer = reservation.offer
         quantity = reservation.quantity
         units_sold += quantity
-        revenue = offer.price_cents * quantity
+        revenue = max(offer.price_cents * quantity - (reservation.redeem_discount_cents or 0), 0)
         revenue_cents += revenue
         savings_cents += max(offer.original_price_cents - offer.price_cents, 0) * quantity
         pickups_by_offer[offer.id] += quantity
@@ -127,7 +127,11 @@ def dashboard(db: Session, business_id: int) -> DashboardOut:
             key = _day_key(reservation.picked_up_at)
             if key in series:
                 series[key]["pickups"] += 1
-                series[key]["revenue_cents"] += reservation.offer.price_cents * reservation.quantity
+                series[key]["revenue_cents"] += max(
+                    reservation.offer.price_cents * reservation.quantity
+                    - (reservation.redeem_discount_cents or 0),
+                    0,
+                )
 
     top = _top_offers(
         offers,
@@ -192,7 +196,11 @@ def analytics(db: Session, business_id: int, days: int = 30) -> AnalyticsOut:
     savings_cents = 0
     for reservation in pickups:
         key = _day_key(reservation.picked_up_at)  # type: ignore[arg-type]
-        revenue = reservation.offer.price_cents * reservation.quantity
+        revenue = max(
+            reservation.offer.price_cents * reservation.quantity
+            - (reservation.redeem_discount_cents or 0),
+            0,
+        )
         if key in series:
             series[key]["pickups"] += 1
             series[key]["revenue_cents"] += revenue

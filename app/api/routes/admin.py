@@ -34,11 +34,11 @@ def businesses(_=Depends(get_current_superadmin), db: Session = Depends(get_db))
 
 
 @router.patch("/businesses/{business_id}/status")
-def toggle_business(business_id: int, payload: dict, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
+def toggle_business(business_id: int, payload: BusinessStatusIn, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
     business = db.get(Business, business_id)
     if not business:
         raise NotFoundError("Comercio no encontrado.")
-    business.is_active = bool(payload.get("is_active", not business.is_active))
+    business.is_active = payload.is_active if payload.is_active is not None else not business.is_active
     db.commit()
     return {"id": business.id, "is_active": business.is_active}
 
@@ -95,6 +95,31 @@ class PlanIn(BaseModel):
     features: str | None = Field(default=None, max_length=1000)
 
 
+class BusinessStatusIn(BaseModel):
+    is_active: bool | None = None
+
+
+class AssignPlanIn(BaseModel):
+    business_id: int = Field(ge=1)
+    plan_id: int = Field(ge=1)
+
+
+class SubscriptionStatusIn(BaseModel):
+    status: str = Field(pattern="^(trial|active|pending|expired|suspended|cancelled)$")
+
+
+class SubscriptionPeriodIn(BaseModel):
+    period: str = Field(pattern="^(monthly|annual)$")
+
+
+class DemoExtendIn(BaseModel):
+    days: int = Field(default=7, ge=1, le=3650)
+
+
+class ContractStatusIn(BaseModel):
+    status: str = Field(min_length=2, max_length=30)
+
+
 @router.get("/summary")
 def summary(_=Depends(get_current_superadmin), db: Session = Depends(get_db)):
     from datetime import datetime, timedelta, timezone
@@ -134,7 +159,8 @@ def create_business(payload: BusinessIn, _=Depends(get_current_superadmin), db: 
                         colony=payload.colony, city=payload.city, plan="pro", is_active=True)
     db.add(business); db.flush()
     db.add(Branch(business_id=business.id, name="Sucursal principal", slug=f"{slug}-principal", is_active=True, is_default=True))
-    db.add(Subscription(business_id=business.id, plan_id=2, status="active"))
+    plan = db.scalar(select(Plan).where(Plan.is_active.is_(True)).order_by(Plan.id))
+    db.add(Subscription(business_id=business.id, plan_id=plan.id if plan else None, status="active"))
     db.commit()
     return {"id": business.id, "name": business.name, "slug": business.slug, "is_active": True}
 
@@ -199,9 +225,9 @@ def edit_plan(plan_id: int, payload: PlanIn, _=Depends(get_current_superadmin), 
 
 
 @router.post("/plans/assign")
-def assign_plan(payload: dict, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
-    business_id = int(payload.get("business_id", 0))
-    plan_id = int(payload.get("plan_id", 0))
+def assign_plan(payload: AssignPlanIn, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
+    business_id = payload.business_id
+    plan_id = payload.plan_id
     business = db.get(Business, business_id)
     plan = db.get(Plan, plan_id)
     if not business or not plan:
@@ -320,13 +346,11 @@ def subscriptions(_=Depends(get_current_superadmin), db: Session = Depends(get_d
 
 
 @router.post("/subscriptions/{subscription_id}/status")
-def set_subscription_status(subscription_id: int, payload: dict, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
+def set_subscription_status(subscription_id: int, payload: SubscriptionStatusIn, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
     sub = db.get(Subscription, subscription_id)
     if not sub:
         raise NotFoundError("Suscripción no encontrada.")
-    new_status = payload.get("status", sub.status)
-    if new_status not in {"trial", "active", "pending", "expired", "suspended", "cancelled"}:
-        raise ConflictError("Estado de suscripción inválido.", "invalid_subscription_status")
+    new_status = payload.status
     from datetime import datetime, timedelta, timezone
     sub.status = new_status
     if new_status == "active":
@@ -338,13 +362,11 @@ def set_subscription_status(subscription_id: int, payload: dict, _=Depends(get_c
 
 
 @router.post("/subscriptions/{subscription_id}/period")
-def set_subscription_period(subscription_id: int, payload: dict, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
+def set_subscription_period(subscription_id: int, payload: SubscriptionPeriodIn, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
     sub = db.get(Subscription, subscription_id)
     if not sub:
         raise NotFoundError("Suscripción no encontrada.")
-    period = payload.get("period")
-    if period not in {"monthly", "annual"}:
-        raise ConflictError("La periodicidad debe ser mensual o anual.", "invalid_period")
+    period = payload.period
     cfg = db.get(CommercialConfig, 1)
     sub.period = period
     sub.price_cents = cfg.annual_price_cents if period == "annual" else cfg.monthly_price_cents
@@ -356,12 +378,12 @@ def set_subscription_period(subscription_id: int, payload: dict, _=Depends(get_c
 
 
 @router.post("/demo/{business_id}/extend")
-def extend_demo(business_id: int, payload: dict, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
+def extend_demo(business_id: int, payload: DemoExtendIn, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
     business = db.get(Business, business_id)
     if not business or not business.is_demo:
         raise NotFoundError("Cuenta Demo no encontrada.")
     from datetime import datetime, timedelta, timezone
-    days = int(payload.get("days", 7))
+    days = payload.days
     business.demo_expires_at = (business.demo_expires_at or datetime.now(timezone.utc)) + timedelta(days=days)
     db.commit()
     return {"id": business.id, "demo_expires_at": business.demo_expires_at}
@@ -376,11 +398,11 @@ def contract_requests(_=Depends(get_current_superadmin), db: Session = Depends(g
 
 
 @router.post("/contract-requests/{request_id}/status")
-def set_contract_status(request_id: int, payload: dict, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
+def set_contract_status(request_id: int, payload: ContractStatusIn, _=Depends(get_current_superadmin), db: Session = Depends(get_db)):
     item = db.get(ContractRequest, request_id)
     if not item:
         raise NotFoundError("Solicitud no encontrada.")
-    item.status = payload.get("status", item.status)
+    item.status = payload.status
     db.commit()
     return {"id": item.id, "status": item.status}
 

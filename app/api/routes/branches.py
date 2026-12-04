@@ -24,6 +24,10 @@ class BranchIn(BaseModel):
     hours: str | None = Field(default=None, max_length=255)
 
 
+class BranchStatusIn(BaseModel):
+    is_active: bool | None = None
+
+
 def _out(b: Branch):
     return {
         "id": b.id, "business_id": b.business_id, "name": b.name, "slug": b.slug,
@@ -49,7 +53,12 @@ def create_branch(payload: BranchIn, business=Depends(get_current_business), db:
             "Tu suscripción incluye una sucursal. Contrata sucursales adicionales para crear más.",
             "branch_limit",
         )
-    slug = slugify(f"{business.slug}-{payload.name}")
+    slug_base = slugify(f"{business.slug}-{payload.name}")
+    slug = slug_base
+    suffix = 1
+    while db.scalar(select(Branch.id).where(Branch.business_id == business.id, Branch.slug == slug)):
+        suffix += 1
+        slug = f"{slug_base}-{suffix}"
     branch = Branch(business_id=business.id, slug=slug, **payload.model_dump())
     db.add(branch)
     db.commit()
@@ -70,11 +79,11 @@ def update_branch(branch_id: int, payload: BranchIn, business=Depends(get_curren
 
 
 @router.post("/business/branches/{branch_id}/status")
-def toggle_branch(branch_id: int, payload: dict, business=Depends(get_current_business), db: Session = Depends(get_db)):
+def toggle_branch(branch_id: int, payload: BranchStatusIn, business=Depends(get_current_business), db: Session = Depends(get_db)):
     branch = db.get(Branch, branch_id)
     if not branch or branch.business_id != business.id:
         raise NotFoundError("Sucursal no encontrada.")
-    branch.is_active = bool(payload.get("is_active", not branch.is_active))
+    branch.is_active = payload.is_active if payload.is_active is not None else not branch.is_active
     db.commit()
     return _out(branch)
 

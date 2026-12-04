@@ -23,6 +23,9 @@ class BusinessOut(BaseModel):
     is_admin: bool = False
     is_demo: bool = False
     demo_expires_at: datetime | None = None
+    loyalty_enabled: bool = True
+    points_per_currency: int = 0
+    points_per_purchase: int = 0
     created_at: datetime
 
 

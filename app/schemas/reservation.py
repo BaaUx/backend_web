@@ -70,8 +70,10 @@ class ReservationOut(BaseModel):
     cancelled_at: datetime | None = None
     cancellation_reason: str | None = None
     customer_id: int | None = None
+    subtotal_cents: int = 0
     points_redeemed: int = 0
     redeem_discount_cents: int = 0
+    amount_due_cents: int = 0
     points_awarded: int = 0
     offer: ReservationOfferOut
 
@@ -88,8 +90,10 @@ class PublicReservationOut(BaseModel):
     notes: str | None
     status: str
     created_at: datetime
+    subtotal_cents: int = 0
     points_redeemed: int = 0
     redeem_discount_cents: int = 0
+    amount_due_cents: int = 0
     points_awarded: int = 0
     offer: ReservationOfferOut
     business: PublicBusinessOut

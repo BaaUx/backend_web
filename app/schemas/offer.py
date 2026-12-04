@@ -40,6 +40,8 @@ class OfferBase(BaseModel):
 
 
 class OfferCreate(OfferBase):
+    title: str = Field(min_length=3, max_length=140)
+
     @field_validator("expires_at")
     @classmethod
     def expires_in_future(cls, value: datetime) -> datetime:
@@ -56,7 +58,7 @@ class OfferCreate(OfferBase):
 class OfferUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    title: str | None = Field(default=None, min_length=3, max_length=100)
+    title: str | None = Field(default=None, min_length=3, max_length=140)
     description: str | None = Field(default=None, max_length=1500)
     category: str | None = Field(default=None, max_length=80)
     image_url: str | None = Field(default=None, max_length=2048)

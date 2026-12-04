@@ -1,3 +1,4 @@
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -28,6 +29,7 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
 }
 RESERVATION_HOLD_HOURS = 1
 MAX_CANCELS_PER_DAY = 3
+logger = logging.getLogger("baaux.reservations")
 try:
     LOCAL_TZ = ZoneInfo("America/Merida")
 except ZoneInfoNotFoundError:
@@ -56,6 +58,8 @@ def _offer_summary(offer: Offer) -> ReservationOfferOut:
 
 
 def to_out(reservation: Reservation) -> ReservationOut:
+    discount = getattr(reservation, "redeem_discount_cents", 0) or 0
+    subtotal = reservation.offer.price_cents * reservation.quantity
     return ReservationOut(
         id=reservation.id,
         public_code=reservation.public_code,
@@ -75,15 +79,18 @@ def to_out(reservation: Reservation) -> ReservationOut:
         cancelled_at=reservation.cancelled_at,
         cancellation_reason=reservation.cancellation_reason,
         customer_id=reservation.customer_id,
+        subtotal_cents=subtotal,
         points_redeemed=getattr(reservation, "points_redeemed", 0) or 0,
-        redeem_discount_cents=getattr(reservation, "redeem_discount_cents", 0) or 0,
+        redeem_discount_cents=discount,
+        amount_due_cents=max(subtotal - discount, 0),
         points_awarded=getattr(reservation, "points_awarded", 0) or 0,
         offer=_offer_summary(reservation.offer),
     )
 
 
 def _sweep(db: Session, business_id: int | None = None) -> None:
-    expired = reservation_repo.expire_overdue(db, business_id=business_id)
+    # expire_overdue notifies each expired reservation internally.
+    reservation_repo.expire_overdue(db, business_id=business_id)
     # near-expiry notifications (15 min window)
     now = utcnow()
     soon = now + timedelta(minutes=15)
@@ -97,11 +104,6 @@ def _sweep(db: Session, business_id: int | None = None) -> None:
         stmt = stmt.join(Offer, Offer.id == Reservation.offer_id).where(Offer.business_id == business_id)
     for r in db.scalars(stmt).all():
         notifications.notify_near_expiry(db, r)
-    if expired:
-        # notify expired ones - find recently expired? easier: we can't know which; but dedupe_key protects.
-        # We already marked them; to notify, query expired with updated_at ~ now is unreliable.
-        # Better: handle notification inside expire_overdue. For now, skip here; I'll patch repo.
-        pass
 
 
 def list_reservations(
@@ -201,8 +203,8 @@ def create_public(
         if not business or not business.loyalty_enabled:
             raise ConflictError("El programa de puntos no está disponible.", "loyalty_disabled")
         points_redeemed = int(offer.redeem_points_cost)
-        # discount is informational: full offer price for the reservation quantity as benefit cap
-        redeem_discount_cents = min(offer.price_cents * payload.quantity, offer.price_cents * payload.quantity)
+        # Real monetary benefit: cover one unit's price, capped by the reservation subtotal.
+        redeem_discount_cents = min(offer.price_cents, offer.price_cents * payload.quantity)
 
     code = reservation_code()
     while reservation_repo.get_by_code(db, code):
@@ -246,6 +248,7 @@ def create_public(
         notifications.notify_reservation_confirmed(db, reservation)
         db.commit()
     except Exception:
+        logger.exception("No se pudieron registrar las notificaciones de la reserva.")
         db.rollback()
     return to_out(reservation)
 
@@ -312,6 +315,7 @@ def update_status(db: Session, business: Business, reservation_id: int, new_stat
             notifications.notify_reservation_expired(db, reservation)
         db.commit()
     except Exception:
+        logger.exception("No se pudieron registrar las notificaciones de la reserva.")
         db.rollback()
     return to_out(reservation)
 
@@ -347,6 +351,7 @@ def cancel_by_customer(db: Session, customer_id: int, code: str) -> ReservationO
         notifications.notify_reservation_cancelled(db, reservation, by="customer")
         db.commit()
     except Exception:
+        logger.exception("No se pudieron registrar las notificaciones de la reserva.")
         db.rollback()
     return to_out(reservation)
 
@@ -396,6 +401,7 @@ def confirm_pickup(db: Session, business: Business, code: str) -> ReservationOut
         notifications.notify_reservation_picked_up(db, locked, awarded)
         db.commit()
     except Exception:
+        logger.exception("No se pudieron registrar las notificaciones de la reserva.")
         db.rollback()
     return to_out(locked)
 
@@ -457,6 +463,8 @@ def public_lookup(db: Session, code: str) -> PublicReservationOut:
     db.commit()
     db.refresh(reservation)
     business = reservation.offer.business
+    discount = getattr(reservation, "redeem_discount_cents", 0) or 0
+    subtotal = reservation.offer.price_cents * reservation.quantity
     return PublicReservationOut(
         public_code=reservation.public_code,
         branch_id=reservation.branch_id,
@@ -467,6 +475,11 @@ def public_lookup(db: Session, code: str) -> PublicReservationOut:
         notes=reservation.notes,
         status=reservation.status,
         created_at=reservation.created_at,
+        subtotal_cents=subtotal,
+        points_redeemed=getattr(reservation, "points_redeemed", 0) or 0,
+        redeem_discount_cents=discount,
+        amount_due_cents=max(subtotal - discount, 0),
+        points_awarded=getattr(reservation, "points_awarded", 0) or 0,
         offer=_offer_summary(reservation.offer),
         business=PublicBusinessOut(
             name=business.name,

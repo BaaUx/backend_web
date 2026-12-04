@@ -1,6 +1,7 @@
 """Idempotent demo dataset so the product can be reviewed end to end."""
 
 import logging
+import os
 import random
 from datetime import timedelta
 
@@ -9,7 +10,18 @@ from sqlalchemy import func, select
 from app.core.security import hash_password
 from app.db.base import utcnow
 from app.db.session import SessionLocal
-from app.models import Business, Offer, OfferView, Reservation, User
+from app.models import (
+    Branch,
+    Business,
+    CommercialConfig,
+    Offer,
+    OfferView,
+    Plan,
+    Reservation,
+    Subscription,
+    SuperAdmin,
+    User,
+)
 from app.utils.text import reservation_code
 
 logger = logging.getLogger("baaux.seed")
@@ -42,6 +54,52 @@ DEMO_PICKUP_HOURS = {
 # jitomate-saladet is intentionally kept expired to demonstrate the "Vencidas" filter.
 
 
+def ensure_platform_defaults(db) -> None:
+    """Create the rows the app assumes exist (config, plan, superadmin, branch, subscription)."""
+    if not db.get(CommercialConfig, 1):
+        db.add(CommercialConfig(id=1))
+
+    if not db.scalar(select(Plan.id).limit(1)):
+        db.add(Plan(
+            name="Básico",
+            description="Plan base de baaUx",
+            price_cents=9900,
+            interval_months=1,
+            branch_limit=1,
+            is_active=True,
+        ))
+    db.flush()
+
+    if not db.scalar(select(SuperAdmin.id).limit(1)):
+        email = os.getenv("SUPERADMIN_EMAIL", "superadmin@baaux.app").lower().strip()
+        password = os.getenv("SUPERADMIN_PASSWORD", "demo1234")
+        db.add(SuperAdmin(
+            email=email,
+            password_hash=hash_password(password),
+            full_name="Superadministrador",
+            is_active=True,
+        ))
+    db.flush()
+
+    plan = db.scalar(select(Plan).where(Plan.is_active.is_(True)).order_by(Plan.id))
+    for business in db.scalars(select(Business)).all():
+        if not db.scalar(select(Branch.id).where(Branch.business_id == business.id)):
+            db.add(Branch(
+                business_id=business.id,
+                name="Sucursal principal",
+                slug=f"{business.slug}-principal",
+                is_active=True,
+                is_default=True,
+            ))
+        if not db.scalar(select(Subscription.id).where(Subscription.business_id == business.id)):
+            db.add(Subscription(
+                business_id=business.id,
+                plan_id=plan.id if plan else None,
+                status="active",
+            ))
+    db.commit()
+
+
 def refresh_demo_dates(db) -> None:
     now = utcnow()
     changed = False
@@ -64,6 +122,7 @@ def refresh_demo_dates(db) -> None:
 def seed_demo_data() -> None:
     db = SessionLocal()
     try:
+        ensure_platform_defaults(db)
         if db.scalar(select(func.count(User.id))):
             refresh_demo_dates(db)
             return
@@ -362,6 +421,7 @@ def seed_demo_data() -> None:
             )
 
         db.commit()
+        ensure_platform_defaults(db)
         logger.info("Demo data created (user: %s / %s)", DEMO_EMAIL, DEMO_PASSWORD)
     except Exception:
         db.rollback()

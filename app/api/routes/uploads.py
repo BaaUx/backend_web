@@ -3,10 +3,10 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, UploadFile, status
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_business
 from app.core.config import settings
 from app.core.errors import AppError
-from app.models import User
+from app.models import Business
 
 router = APIRouter(prefix="/uploads", tags=["Archivos"])
 
@@ -19,8 +19,10 @@ ALLOWED_TYPES = {
 
 @router.post("/image", status_code=status.HTTP_201_CREATED)
 async def upload_image(
-    file: UploadFile, _: User = Depends(get_current_user)
+    file: UploadFile, business: Business = Depends(get_current_business)
 ) -> dict[str, str]:
+    if business.is_demo:
+        raise AppError("El modo demostración es de solo lectura. Contrata baaUx para operar.", 403, "demo_read_only")
     if file.content_type not in ALLOWED_TYPES:
         raise AppError("Usa una imagen JPG, PNG o WebP.", 422, "invalid_file_type")
 
