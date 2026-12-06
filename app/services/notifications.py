@@ -139,8 +139,11 @@ def notify_reservation_cancelled(db: Session, r: Reservation, by: str):
     data = reservation_data(r)
     title = 'Apartado cancelado'
     if r.customer_id:
-        notify_customer(db, r.customer_id, 'reservation_cancelled', title,
-                        f'Tu apartado {r.public_code} fue cancelado.', data,
+        if by == 'business':
+            body = f'Tu apartado {r.public_code} se canceló porque el producto se agotó en tienda.'
+        else:
+            body = f'Tu apartado {r.public_code} fue cancelado.'
+        notify_customer(db, r.customer_id, 'reservation_cancelled', title, body, data,
                         dedupe_key=f'customer:{r.customer_id}:reservation_cancelled:{r.public_code}')
     biz_id = r.offer.business_id if r.offer else None
     if biz_id and by == 'customer':

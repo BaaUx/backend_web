@@ -63,6 +63,15 @@ def update_business(db: Session, business: Business, payload: BusinessUpdate) ->
     data = payload.model_dump(exclude_unset=True)
     if "name" in data and data["name"]:
         data["name"] = data["name"].strip()
+    if "opens_at" in data or "closes_at" in data:
+        opens_at = data.get("opens_at", business.opens_at)
+        closes_at = data.get("closes_at", business.closes_at)
+        if bool(opens_at) != bool(closes_at):
+            raise ConflictError("Define la hora de apertura y cierre juntas.", "invalid_hours")
+        if opens_at and closes_at and closes_at <= opens_at:
+            raise ConflictError(
+                "La hora de cierre debe ser posterior a la de apertura.", "invalid_hours"
+            )
     for field, value in data.items():
         setattr(business, field, value)
     db.commit()

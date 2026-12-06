@@ -50,8 +50,11 @@ class OfferCreate(OfferBase):
         now = datetime.now(timezone.utc)
         if value <= now:
             raise ValueError("La vigencia debe ser posterior a este momento.")
-        if value.astimezone(LOCAL_TZ).date() != now.astimezone(LOCAL_TZ).date():
-            raise ValueError("Las ofertas flash deben vencer el mismo día.")
+        local_expiry = value.astimezone(LOCAL_TZ)
+        local_now = now.astimezone(LOCAL_TZ)
+        days_ahead = (local_expiry.date() - local_now.date()).days
+        if days_ahead < 0 or days_ahead > 7:
+            raise ValueError("La vigencia debe ser hoy o dentro de los próximos 7 días.")
         return value
 
 
@@ -136,3 +139,26 @@ class OfferStatusUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     status: str = Field(pattern="^(active|paused|closed)$")
+
+
+class OfferAiDraftResponse(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, max_length=140)
+    description: str | None = Field(default=None, max_length=1500)
+    original_price_cents: int | None = Field(default=None, ge=1)
+    price_cents: int | None = Field(default=None, ge=1)
+    stock: int | None = Field(default=None, ge=1)
+    expires_time_local: str | None = None
+
+    @field_validator("expires_time_local")
+    @classmethod
+    def valid_local_time(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        import re
+
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+            return None
+        return value

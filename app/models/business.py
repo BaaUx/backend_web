@@ -22,6 +22,8 @@ class Business(Base):
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     whatsapp: Mapped[str | None] = mapped_column(String(30), nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    opens_at: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    closes_at: Mapped[str | None] = mapped_column(String(5), nullable=True)
     plan: Mapped[str] = mapped_column(String(20), default="pro")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     loyalty_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")

@@ -25,6 +25,7 @@ LIMITS = {
     "/api/reservations/lookup": (60, 60),
     "/api/uploads/image": (20, 60),
     "/api/offers": (60, 60),
+    "/api/offers/ai-draft": (10, 60),
     "/api/reservations": (60, 60),
 }
 

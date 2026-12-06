@@ -57,6 +57,33 @@ def get_current_business(
     return business
 
 
+def get_push_actor(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> tuple[str, int]:
+    """Resolve a merchant or customer session for web-push subscriptions."""
+    if credentials is None:
+        raise UnauthorizedError("Inicia sesión para continuar.")
+    token = credentials.credentials
+    try:
+        user_id = decode_access_token(token)
+        user = user_repo.get_by_id(db, user_id)
+        if user and user.is_active:
+            business = business_repo.get_by_owner(db, user.id)
+            if business:
+                return ("business", business.id)
+    except UnauthorizedError:
+        pass
+    try:
+        customer_id = decode_customer_token(token)
+        customer = customer_repo.get_by_id(db, customer_id)
+        if customer and customer.is_active:
+            return ("customer", customer.id)
+    except UnauthorizedError:
+        pass
+    raise UnauthorizedError("La sesión no es válida para suscribir notificaciones.")
+
+
 def get_current_admin(business: Business = Depends(get_current_business)) -> Business:
     if not business.is_admin:
         raise UnauthorizedError("Esta cuenta no tiene permisos de administrador.")

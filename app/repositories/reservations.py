@@ -188,18 +188,50 @@ def get_for_customer_by_code(db: Session, code: str, customer_id: int) -> Reserv
     )
 
 
-def customer_cancel_count_recent(db: Session, customer_id: int, since: datetime) -> int:
+def count_active_confirmed(db: Session, customer_id: int) -> int:
     return int(
         db.scalar(
             select(func.count(Reservation.id)).where(
                 Reservation.customer_id == customer_id,
-                Reservation.status == "cancelled",
-                Reservation.cancelled_at.is_not(None),
-                Reservation.cancelled_at >= since,
+                Reservation.status == "confirmed",
             )
         )
         or 0
     )
+
+
+def recent_no_shows(
+    db: Session, customer_id: int, since: datetime
+) -> tuple[int, datetime | None]:
+    conditions = (
+        Reservation.customer_id == customer_id,
+        Reservation.status == "expired",
+        Reservation.expires_at.is_not(None),
+        Reservation.expires_at >= since,
+    )
+    count = int(db.scalar(select(func.count(Reservation.id)).where(*conditions)) or 0)
+    last = db.scalar(
+        select(Reservation.expires_at)
+        .where(*conditions)
+        .order_by(Reservation.expires_at.desc())
+        .limit(1)
+    )
+    return count, last
+
+
+def customer_cancel_count_recent(
+    db: Session, customer_id: int, since: datetime, reason: str | None = None
+) -> int:
+    conditions = [
+        Reservation.customer_id == customer_id,
+        Reservation.status == "cancelled",
+        Reservation.cancelled_at.is_not(None),
+        Reservation.cancelled_at >= since,
+    ]
+    if reason:
+        # Only cancellations initiated by the customer count towards the quota.
+        conditions.append(Reservation.cancellation_reason == reason)
+    return int(db.scalar(select(func.count(Reservation.id)).where(*conditions)) or 0)
 
 
 def expire_stale_pending(db: Session, business_id: int | None = None, grace_hours: int = 2) -> int:

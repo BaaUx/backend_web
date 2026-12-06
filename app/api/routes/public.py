@@ -136,6 +136,8 @@ def business_page(
             phone=business.phone,
             whatsapp=business.whatsapp,
             logo_url=business.logo_url,
+            opens_at=business.opens_at,
+            closes_at=business.closes_at,
         ),
         offers=offers,
     )

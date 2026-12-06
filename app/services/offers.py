@@ -20,12 +20,21 @@ except ZoneInfoNotFoundError:
     LOCAL_TZ = timezone(timedelta(hours=-6))
 
 
-def _assert_same_day(expires: datetime, now: datetime | None = None) -> None:
+OFFER_MAX_DAYS_AHEAD = 7
+
+
+def _assert_valid_expiry(expires: datetime, now: datetime | None = None) -> None:
     now = now or utcnow()
     if expires.tzinfo is None:
         expires = expires.replace(tzinfo=timezone.utc)
-    if expires.astimezone(LOCAL_TZ).date() != now.astimezone(LOCAL_TZ).date():
-        raise ConflictError("Las ofertas flash deben vencer el mismo día.", "invalid_expiry")
+    if expires <= now:
+        raise ConflictError("La vigencia debe ser futura.", "invalid_expiry")
+    days_ahead = (expires.astimezone(LOCAL_TZ).date() - now.astimezone(LOCAL_TZ).date()).days
+    if days_ahead < 0 or days_ahead > OFFER_MAX_DAYS_AHEAD:
+        raise ConflictError(
+            "Las ofertas pueden vencer hoy o dentro de los próximos 7 días.",
+            "invalid_expiry",
+        )
 
 
 def effective_status(offer: Offer, reserved: int, now: datetime | None = None) -> str:
@@ -132,7 +141,7 @@ def create_offer(db: Session, business: Business, payload: OfferCreate) -> Offer
         public_id = short_code(8)
 
     _validate_branch(db, business.id, payload.branch_id)
-    _assert_same_day(payload.expires_at)
+    _assert_valid_expiry(payload.expires_at)
     offer = Offer(
         business_id=business.id,
         public_id=public_id,
@@ -185,7 +194,7 @@ def update_offer(db: Session, business: Business, offer_id: int, payload: OfferU
         now = utcnow()
         if expires <= now:
             raise ConflictError("La nueva vigencia debe ser futura.", "invalid_expiry")
-        _assert_same_day(expires, now)
+        _assert_valid_expiry(expires, now)
 
     for field, value in data.items():
         setattr(offer, field, value)
@@ -285,5 +294,7 @@ def _to_public(offer: Offer, reserved: int) -> OfferPublic:
             phone=business.phone,
             whatsapp=business.whatsapp,
             logo_url=business.logo_url,
+            opens_at=business.opens_at,
+            closes_at=business.closes_at,
         ),
     )

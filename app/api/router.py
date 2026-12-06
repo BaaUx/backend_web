@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.routes import admin, auth, branches, business, customer, customer_auth, dashboard, loyalty, notifications, offers, public, reservations, superadmin_auth, uploads
+from app.api.routes import admin, auth, branches, business, customer, customer_auth, dashboard, loyalty, notifications, offers, public, push, reservations, superadmin_auth, uploads
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
@@ -16,6 +16,7 @@ api_router.include_router(admin.router)
 api_router.include_router(superadmin_auth.router)
 api_router.include_router(loyalty.router)
 api_router.include_router(notifications.router)
+api_router.include_router(push.router)
 api_router.include_router(uploads.router)
 
 

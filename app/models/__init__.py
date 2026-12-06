@@ -11,7 +11,17 @@ from app.models.loyalty import LoyaltyAccount, PointsMovement, Reward, RewardRed
 from app.models.notification import Notification
 from app.models.offer import Offer
 from app.models.offer_view import OfferView
+from app.models.push import PushSubscription
 from app.models.reservation import Reservation
 from app.models.user import User
 
-__all__ = ["Business", "Customer", "Offer", "OfferView", "Reservation", "User", "Notification"]
+__all__ = [
+    "Business",
+    "Customer",
+    "Offer",
+    "OfferView",
+    "PushSubscription",
+    "Reservation",
+    "User",
+    "Notification",
+]

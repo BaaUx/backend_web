@@ -468,7 +468,8 @@ def test_edge_pickup_after_deadline_rejected(client, register):
     db = SessionLocal()
     try:
         res = db.query(Reservation).filter_by(public_code=code).first()
-        res.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        # Outside the 15-minute counter tolerance.
+        res.expires_at = datetime.now(timezone.utc) - timedelta(minutes=20)
         db.commit()
     finally:
         db.close()

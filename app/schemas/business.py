@@ -1,6 +1,7 @@
+import re
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class BusinessOut(BaseModel):
@@ -18,6 +19,8 @@ class BusinessOut(BaseModel):
     phone: str | None = None
     whatsapp: str | None = None
     logo_url: str | None = None
+    opens_at: str | None = None
+    closes_at: str | None = None
     plan: str
     is_active: bool
     is_admin: bool = False
@@ -42,6 +45,20 @@ class BusinessUpdate(BaseModel):
     phone: str | None = Field(default=None, max_length=10)
     whatsapp: str | None = Field(default=None, max_length=15)
     logo_url: str | None = Field(default=None, max_length=500)
+    opens_at: str | None = Field(default=None)
+    closes_at: str | None = Field(default=None)
+
+    @field_validator("opens_at", "closes_at")
+    @classmethod
+    def valid_hour(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+            raise ValueError("Usa el formato HH:MM (24 horas).")
+        return value
 
 
 class PublicBusinessOut(BaseModel):
@@ -57,6 +74,8 @@ class PublicBusinessOut(BaseModel):
     phone: str | None = None
     whatsapp: str | None = None
     logo_url: str | None = None
+    opens_at: str | None = None
+    closes_at: str | None = None
 
 
 class AccountUpdate(BaseModel):

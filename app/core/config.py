@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     upload_dir: str = "uploads"
     max_upload_mb: int = 5
 
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:hola@baaux.app"
+
     auto_create_tables: bool = True
     seed_demo: bool = True
 
