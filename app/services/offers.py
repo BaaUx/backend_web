@@ -259,8 +259,9 @@ def public_detail(
         not offer
         or offer.status != "active"
         or not offer.business.is_active
-        or offer.business.is_demo != demo
+        or (not demo and offer.business.is_demo)
     ):
+        # `demo=False` solo expone ofertas reales; `demo=True` acepta ambas.
         raise NotFoundError("Esta oferta ya no está disponible.")
 
     reserved = offer_repo.reserved_units(db, offer.id)

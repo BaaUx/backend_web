@@ -124,7 +124,8 @@ def business_page(
     db: Session = Depends(get_db),
 ):
     business = business_repo.get_by_slug(db, slug)
-    if not business or not business.is_active or business.is_demo != demo:
+    if not business or not business.is_active or (not demo and business.is_demo):
+        # `demo=False` solo expone comercios reales; `demo=True` acepta ambas.
         raise NotFoundError("No encontramos este comercio.")
     offers = offer_service.public_page(
         db, business_slug=slug, demo=demo, page=page, page_size=page_size

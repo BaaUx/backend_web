@@ -213,12 +213,12 @@ JWT: `app/core/security.py` (`create_*_token`, `decode_*_token`), roles por clai
 ### Catálogo público y modo demo
 
 - `GET /api/public/offers`, `/offers/colonies`, `/offers/{public_id}` y `/businesses/{slug}` aceptan `demo: bool = false`.
-- Por defecto `demo=false` filtra `Business.is_demo.is_(False)`: los comercios demo **no** aparecen en el catálogo real.
-- Con `?demo=true` el catálogo devuelve únicamente ofertas/comercios con `Business.is_demo=True` (no mezcla reales y demo).
-- `offer_repo.public_paginate` y `colonies_with_offers` aplican `Business.is_demo.is_(demo)`; `offer_service.public_detail` valida el mismo flag y responde 404 si no coincide.
+- Por defecto `demo=false` filtra estricto `Business.is_demo.is_(False)`: los comercios demo **nunca** aparecen en el catálogo real.
+- Con `?demo=true` **no** se filtra por `is_demo`: el catálogo combina ofertas/comercios reales (`is_demo=False`) y demo (`is_demo=True`). En el listado `offer_repo.public_paginate` ordena primero `Business.is_demo.asc()` (reales antes que demo) y después por `Offer.expires_at.asc()`, de modo que una oferta real recién publicada queda arriba.
+- `offer_repo.public_paginate` y `colonies_with_offers` solo aplican `Business.is_demo.is_(False)` cuando `demo=false`; `offer_service.public_detail` y `business_page` (`routes/public.py`) responden 404 únicamente cuando `demo=false` y el recurso es de un comercio demo.
 - `offer_service.public_detail` exige `Offer.status == "active"`: una oferta `paused` o `closed` responde 404. `expired` y `sold_out` son estados efectivos calculados, por lo que la oferta sí se devuelve con `status` = `expired`/`sold_out`; `OfferDetailPage` muestra su ficha con aviso “Oferta vencida”/“Oferta agotada” y deshabilita el apartado.
 - `TopOffer` (`GET /dashboard`, `GET /analytics`) incluye `effective_status` calculado con `effective_status(offer, reserved)` para que el panel oculte los enlaces a ofertas que ya no están activas en el catálogo público.
-- La verificación vive en `tests/test_public_demo.py`: oculto por defecto, visible con `?demo=true` para ofertas, detalle, colonias y página de comercio.
+- La verificación vive en `tests/test_public_demo.py`: con `demo=false` solo aparecen reales y los demo quedan ocultos; con `?demo=true` se devuelven ambos en ofertas, detalle, colonias y página de comercio, con las ofertas reales primero.
 
 ### Paginación estándar (`app/schemas/common.py`)
 

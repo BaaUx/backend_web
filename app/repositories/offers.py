@@ -101,9 +101,11 @@ def public_paginate(
             Offer.expires_at > now,
             available > 0,
             Business.is_active.is_(True),
-            Business.is_demo.is_(demo),
         )
     )
+    if not demo:
+        # Producción: nunca exponer comercios/ofertas de demostración.
+        stmt = stmt.where(Business.is_demo.is_(False))
     if q:
         term = f"%{q.strip()}%"
         stmt = stmt.where(or_(Offer.title.ilike(term), Offer.description.ilike(term), Business.name.ilike(term)))
@@ -115,26 +117,29 @@ def public_paginate(
         stmt = stmt.where(Business.slug == business_slug)
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    # En demo se combinan catálogo real y demo, con los comercios reales primero.
+    order_by = [Business.is_demo.asc(), Offer.expires_at.asc()] if demo else [Offer.expires_at.asc()]
     rows = db.execute(
-        stmt.order_by(Offer.expires_at.asc()).offset((page - 1) * page_size).limit(page_size)
+        stmt.order_by(*order_by).offset((page - 1) * page_size).limit(page_size)
     ).all()
     return [(row[0], int(row[1])) for row in rows], total
 
 
 def colonies_with_offers(db: Session, *, demo: bool = False) -> list[str]:
     now = utcnow()
-    rows = db.execute(
+    stmt = (
         select(Business.colony)
         .join(Offer, Offer.business_id == Business.id)
         .where(
             Offer.status == "active",
             Offer.expires_at > now,
             Business.is_active.is_(True),
-            Business.is_demo.is_(demo),
         )
-        .distinct()
-        .order_by(Business.colony)
-    ).all()
+    )
+    if not demo:
+        # Producción: nunca exponer colonias de comercios demo.
+        stmt = stmt.where(Business.is_demo.is_(False))
+    rows = db.execute(stmt.distinct().order_by(Business.colony)).all()
     return [row[0] for row in rows]
 
 
