@@ -72,6 +72,43 @@ def test_customer_cannot_have_more_than_two_active_reservations(client, register
     assert blocked.json()["code"] == "active_reservation_limit"
 
 
+def test_quantity_limit_allows_exactly_three_units(client, register):
+    account = register()
+    offer = make_offer(client, account["access_token"], stock=5)
+    customer = _register_customer(client, "exacto3@baaux.mx", phone="9991110033")
+
+    response = _reserve(
+        client, offer, customer["access_token"], quantity=3, phone="9991110033"
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["quantity"] == 3
+
+
+def test_active_limit_releases_slot_after_cancelling_one(client, register):
+    account = register()
+    token = account["access_token"]
+    offers = [make_offer(client, token, stock=5) for _ in range(3)]
+    customer = _register_customer(client, "cupo@baaux.mx", phone="9991110044")
+
+    first = _reserve(client, offers[0], customer["access_token"], phone="9991110044")
+    assert first.status_code == 201, first.text
+    second = _reserve(client, offers[1], customer["access_token"], phone="9991110044")
+    assert second.status_code == 201, second.text
+
+    blocked = _reserve(client, offers[2], customer["access_token"], phone="9991110044")
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["code"] == "active_reservation_limit"
+
+    cancelled = client.post(
+        f"/api/customer/reservations/{first.json()['public_code']}/cancel",
+        headers=auth(customer["access_token"]),
+    )
+    assert cancelled.status_code == 200, cancelled.text
+
+    allowed = _reserve(client, offers[2], customer["access_token"], phone="9991110044")
+    assert allowed.status_code == 201, allowed.text
+
+
 def test_two_no_shows_block_new_reservations_for_24_hours(client, register):
     account = register()
     token = account["access_token"]
@@ -172,6 +209,38 @@ def test_pickup_tolerance_reassigns_recent_expired_unit(client, register):
     )
     assert picked.status_code == 200, picked.text
     assert picked.json()["status"] == "picked_up"
+
+
+def test_pickup_tolerance_awards_loyalty_points(client, register):
+    account = register()
+    token = account["access_token"]
+    client.patch(
+        "/api/business/loyalty",
+        json={"loyalty_enabled": True, "points_per_purchase": 10, "points_per_currency": 0},
+        headers=auth(token),
+    )
+    offer = make_offer(client, token, stock=2)
+    customer = _register_customer(client, "puntos@baaux.mx", phone="9991110055")
+    reservation = _reserve(client, offer, customer["access_token"], phone="9991110055")
+    assert reservation.status_code == 201, reservation.text
+
+    _set_reservation(
+        reservation.json()["public_code"],
+        status="expired",
+        expires_at=datetime.now(timezone.utc) - timedelta(minutes=10),
+    )
+
+    picked = client.post(
+        f"/api/reservations/confirm-pickup/{reservation.json()['public_code']}",
+        headers=auth(token),
+    )
+    assert picked.status_code == 200, picked.text
+    assert picked.json()["status"] == "picked_up"
+    assert picked.json()["points_awarded"] >= 10
+
+    points = client.get("/api/customer/points", headers=auth(customer["access_token"]))
+    assert points.status_code == 200, points.text
+    assert sum(item["points"] for item in points.json()) >= 10
 
 
 def test_pickup_tolerance_rejects_expired_unit_already_reassigned(client, register):

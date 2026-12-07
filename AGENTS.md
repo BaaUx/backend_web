@@ -37,6 +37,8 @@
 
 Definidas en `app/core/config.py` (`Settings`, prefijo por nombre en MAYÚSCULAS, carga `.env`). En `.env.example` solo hay nombres/ejemplos; **nunca** copies valores reales de `.env`.
 
+`.env.example` está organizado por secciones comentadas (aplicación y entorno, base de datos, seguridad/JWT, CORS e imágenes, inicialización y demo, IA, Web Push) e incluye los valores para local frente a producción (Render + Neon + Vercel) y los comandos para generar `SECRET_KEY` y el par VAPID. **Ya documenta explícitamente `VAPID_*` y `SUPERADMIN_*`**; cualquier variable nueva debe añadirse a ese archivo en el mismo cambio.
+
 | Variable | Propósito | Default en `config.py` |
 | --- | --- | --- |
 | `APP_NAME` | Nombre de la app | `baaUx` |
@@ -57,7 +59,17 @@ Definidas en `app/core/config.py` (`Settings`, prefijo por nombre en MAYÚSCULAS
 | `VAPID_PRIVATE_KEY` | Llave privada VAPID para Web Push; vacía deshabilita el envío | `""` |
 | `VAPID_SUBJECT` | Claim `sub` de VAPID (correo o URL) | `mailto:hola@baaux.app` |
 
-Variables leídas por el seed (`app/db/seed.py`, vía `os.getenv`, no en `config.py`): `SUPERADMIN_EMAIL` (default `superadmin@baaux.app`), `SUPERADMIN_PASSWORD` (default `demo1234`). Variable usada solo por tests: `TEST_DATABASE_URL` (habilita `tests/test_pg_concurrency.py`). En tests (`tests/conftest.py`) se fuerzan `ENVIRONMENT=test`, `AUTO_CREATE_TABLES=false`, `SEED_DEMO=false`.
+Variables leídas por el seed (`app/db/seed.py`, vía `os.getenv`, no en `config.py`): `SUPERADMIN_EMAIL` (default `superadmin@baaux.app`), `SUPERADMIN_PASSWORD` (default `demo1234`); ambos documentados en `.env.example` (sección “Inicialización y datos demo”) y solo se leen al crear los datos iniciales. Variable usada solo por tests: `TEST_DATABASE_URL` (habilita `tests/test_pg_concurrency.py`). En tests (`tests/conftest.py`) se fuerzan `ENVIRONMENT=test`, `AUTO_CREATE_TABLES=false`, `SEED_DEMO=false`.
+
+### Dataset demo estático (`app/db/seed.py`)
+
+- `demo@baaux.app` (Frutería La Huerta) y `chelo@baaux.app` (Abarrotes Doña Chelo) se crean con `is_demo=True`, `demo_expires_at` a 60 días y horarios/fidelización configurados.
+- El catálogo demo son 14 ofertas con `public_id` estable (`mango-ataulfo`, `pan-dulce-tanda`, etc.), imágenes locales `/demo/mango.svg`, `/demo/pan.svg`, `/demo/comida.svg` y `/demo/fruta.svg`, y una mezcla de estados (activas, agotada, vencida) para los filtros del panel.
+- `DEMO_RESERVATIONS` inserta 33 reservas con `public_code` fijo (`BAA-DEMO01`…), estados `pending`/`confirmed`/`picked_up`/`cancelled`; las activas se reprograman en cada arranque si ya vencieron.
+- `ensure_demo_loyalty` crea clientes demo (incluye clientes derivados de reservas recogidas), cuentas, movimientos de puntos y 2 recompensas por comercio.
+- `ensure_demo_extras` es idempotente y se ejecuta aunque la base ya tenga usuarios: repara el flag `is_demo`, las imágenes y completa reservas/fidelidad sin duplicar filas.
+- Con `is_demo=True`, `get_current_business` bloquea POST/PUT/PATCH/DELETE del comercio; el dataset se presenta en solo lectura. Excepción deliberada: `POST /api/reservations/confirm-pickup/{code}` se permite para poder demostrar el escaneo/validación de un QR sembrado. Los clientes sí pueden seguir creando reservas sobre ofertas demo.
+- Los % de descuento, stock, vistas (`OfferView` de los últimos 7 días) y reservas alimentan `/dashboard` y `/analytics` sin datos sintéticos extra.
 
 ---
 
@@ -171,7 +183,7 @@ $env:TEST_DATABASE_URL="postgresql+psycopg://test:test@localhost:54329/baaux_tes
 | --- | --- | --- |
 | `get_current_user` | `User` activo | `merchant` (`decode_access_token`) |
 | `get_current_customer` | `Customer` activo | `customer` (`decode_customer_token`) |
-| `get_current_business` | `Business` del `owner`; si `is_demo`: expira (`demo_expires_at<utcnow`) → 403; **bloquea POST/PUT/PATCH/DELETE** (`modo demostración de solo lectura`) | merchant |
+| `get_current_business` | `Business` del `owner`; si `is_demo`: expira (`demo_expires_at<utcnow`) → 403; **bloquea POST/PUT/PATCH/DELETE** (`modo demostración de solo lectura`), salvo `POST /reservations/confirm-pickup/{code}` para demostrar la validación QR | merchant |
 | `get_current_admin` | `Business.is_admin == True` | merchant |
 | `get_current_superadmin` | `SuperAdmin` activo; **compat**: también acepta merchant con `is_admin` | `superadmin` + `merchant` legacy |
 
@@ -190,13 +202,21 @@ JWT: `app/core/security.py` (`create_*_token`, `decode_*_token`), roles por clai
 | Ofertas | `/offers` | `GET ""`, `POST ""`, `POST /ai-draft` (borrador con IA; guard `get_current_business`), `GET /{id}`, `PATCH /{id}`, `PATCH /{id}/status` |
 | Reservas | `/reservations` | `GET ""`, `GET /lookup`, `GET /{id}`, `POST /{id}/correct-delivery`, `POST /confirm-pickup/{code}`, `POST /{id}/redeem`, `PATCH /{id}/status` |
 | Métricas | — | `GET /dashboard`, `GET /analytics?days=` |
-| Catálogo público | `/public` | `GET /commercial`, `POST /contract-requests`, `GET /offers`, `GET /offers/colonies`, `GET /offers/{public_id}`, `POST /offers/{public_id}/reservations` (requiere `get_current_customer`), `GET /reservations/{code}`, `GET /businesses/{slug}` |
+| Catálogo público | `/public` | `GET /commercial`, `POST /contract-requests`, `GET /offers?demo=`, `GET /offers/colonies?demo=`, `GET /offers/{public_id}?demo=`, `POST /offers/{public_id}/reservations` (requiere `get_current_customer`), `GET /reservations/{code}`, `GET /businesses/{slug}?demo=` |
 | Superadmin | `/admin` | `overview`, `businesses` (GET/POST/GET{id}/PATCH{id}), `businesses/{id}/status`, `audit`, `reservations`, `summary`, `plans` (GET/POST/PATCH{id}/assign), `commercial` (GET/PATCH), `payments` (GET/POST), `subscriptions` (GET, `{id}/status`, `{id}/period`), `demo` (GET, `{id}/extend`), `contract-requests` (GET, `{id}/status`) |
 | Superadmin auth | `/superadmin/auth` | `POST /login`, `GET /me` |
 | Fidelización | — | `GET /customer/points`, `GET /customer/points/{business_id}/movements`, `GET /customer/rewards`, `POST /customer/rewards/{reward_id}/redeem`, `GET/POST /business/rewards`, `GET /business/movements`, `PATCH /business/loyalty` |
 | Notificaciones | — | `GET /customer/notifications`, `/unread-count`, `POST /{id}/read`, `/read-all`; equivalentes `/business/notifications...` |
 | Web Push | `/push` | `GET /vapid-public-key`, `POST /subscribe`, `DELETE /unsubscribe` (acepta sesión de comercio o cliente) |
 | Archivos | `/uploads` | `POST /image` (JPG/PNG/WebP, verificación de firma, `MAX_UPLOAD_MB`) |
+
+### Catálogo público y modo demo
+
+- `GET /api/public/offers`, `/offers/colonies`, `/offers/{public_id}` y `/businesses/{slug}` aceptan `demo: bool = false`.
+- Por defecto `demo=false` filtra `Business.is_demo.is_(False)`: los comercios demo **no** aparecen en el catálogo real.
+- Con `?demo=true` el catálogo devuelve únicamente ofertas/comercios con `Business.is_demo=True` (no mezcla reales y demo).
+- `offer_repo.public_paginate` y `colonies_with_offers` aplican `Business.is_demo.is_(demo)`; `offer_service.public_detail` valida el mismo flag y responde 404 si no coincide.
+- La verificación vive en `tests/test_public_demo.py`: oculto por defecto, visible con `?demo=true` para ofertas, detalle, colonias y página de comercio.
 
 ### Paginación estándar (`app/schemas/common.py`)
 
@@ -244,6 +264,7 @@ Rate limiting en `RateLimitMiddleware` (`app/core/ratelimit.py`): límites por `
 | 16 | **Background sweep por proceso** | `_reservation_expiry_loop` (`app/main.py`) corre cada 60s por worker; con varios workers hay barridos duplicados (idempotentes por `dedupe_key`, pero con carga extra). |
 | 17 | **Dependencia externa de IA** | `POST /api/offers/ai-draft` llama a Gemini (`app/services/ai_offers.py`, `httpx` timeout 15s); sin `GEMINI_API_KEY` responde 503, errores del proveedor se mapean a 502/503 y el rate limit 10/60s protege la cuota gratuita. |
 | 18 | **Web Push best-effort** | `app/services/push.py` omite el envío si faltan llaves VAPID o `pywebpush`; errores del proveedor y endpoints `404/410` se registran (y las suscripciones vencidas se eliminan) sin romper la transacción principal. |
+| 19 | **Demo de solo lectura para el comercio, no para el cliente** | `is_demo=True` bloquea mutaciones con `get_current_business` (excepto `confirm-pickup` para el flujo QR), pero `POST /public/offers/{id}/reservations` no valida `is_demo`: un cliente puede crear reservas reales sobre el catálogo demo y alterar el stock mostrado. Aceptable para la presentación; si se requiere demo 100% estático, bloquea la reserva en `reservation_service.create_public`. |
 
 ### Checklist al cambiar código
 

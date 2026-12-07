@@ -232,6 +232,7 @@ def public_page(
     colony: str | None = None,
     category: str | None = None,
     business_slug: str | None = None,
+    demo: bool = False,
     page: int = 1,
     page_size: int = 12,
 ) -> Page[OfferPublic]:
@@ -241,6 +242,7 @@ def public_page(
         colony=colony,
         category=category,
         business_slug=business_slug,
+        demo=demo,
         page=page,
         page_size=page_size,
     )
@@ -249,9 +251,16 @@ def public_page(
     return Page(items=items, total=total, page=page, page_size=page_size, pages=pages)
 
 
-def public_detail(db: Session, public_id: str, *, track: bool = True) -> OfferPublic:
+def public_detail(
+    db: Session, public_id: str, *, track: bool = True, demo: bool = False
+) -> OfferPublic:
     offer = offer_repo.get_by_public_id(db, public_id)
-    if not offer or offer.status != "active" or not offer.business.is_active:
+    if (
+        not offer
+        or offer.status != "active"
+        or not offer.business.is_active
+        or offer.business.is_demo != demo
+    ):
         raise NotFoundError("Esta oferta ya no está disponible.")
 
     reserved = offer_repo.reserved_units(db, offer.id)

@@ -68,23 +68,29 @@ def explore_offers(
     q: str | None = None,
     colony: str | None = None,
     category: str | None = None,
+    demo: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=12, ge=1, le=48),
     db: Session = Depends(get_db),
 ):
     return offer_service.public_page(
-        db, q=q, colony=colony, category=category, page=page, page_size=page_size
+        db, q=q, colony=colony, category=category, demo=demo, page=page, page_size=page_size
     )
 
 
 @router.get("/offers/colonies", response_model=list[str])
-def list_colonies(db: Session = Depends(get_db)):
-    return offer_repo.colonies_with_offers(db)
+def list_colonies(demo: bool = Query(default=False), db: Session = Depends(get_db)):
+    return offer_repo.colonies_with_offers(db, demo=demo)
 
 
 @router.get("/offers/{public_id}", response_model=OfferPublic)
-def offer_detail(public_id: str, track: bool = True, db: Session = Depends(get_db)):
-    return offer_service.public_detail(db, public_id, track=track)
+def offer_detail(
+    public_id: str,
+    track: bool = True,
+    demo: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    return offer_service.public_detail(db, public_id, track=track, demo=demo)
 
 
 @router.post(
@@ -112,15 +118,16 @@ def reservation_lookup(code: str, db: Session = Depends(get_db)):
 @router.get("/businesses/{slug}", response_model=PublicBusinessPage)
 def business_page(
     slug: str,
+    demo: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=24, ge=1, le=48),
     db: Session = Depends(get_db),
 ):
     business = business_repo.get_by_slug(db, slug)
-    if not business or not business.is_active:
+    if not business or not business.is_active or business.is_demo != demo:
         raise NotFoundError("No encontramos este comercio.")
     offers = offer_service.public_page(
-        db, business_slug=slug, page=page, page_size=page_size
+        db, business_slug=slug, demo=demo, page=page, page_size=page_size
     )
     from app.schemas.business import PublicBusinessOut
 

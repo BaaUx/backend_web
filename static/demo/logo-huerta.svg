@@ -1,12 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Frutería La Huerta">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Frutería La Huerta">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#059669"/>
-      <stop offset="1" stop-color="#65A30D"/>
+    <linearGradient id="huerta-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34D399" />
+      <stop offset="1" stop-color="#047857" />
     </linearGradient>
+    <radialGradient id="huerta-fruit" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#FDE68A" />
+      <stop offset="1" stop-color="#F97316" />
+    </radialGradient>
   </defs>
-  <rect width="200" height="200" rx="52" fill="url(#bg)"/>
-  <path d="M55 95h90l-10 55c-2 12-12 20-24 20h-22c-12 0-22-8-24-20L55 95Z" fill="#ECFCCB"/>
-  <path d="M100 95V66m0 0c0-18 12-30 30-32-1 18-13 30-30 32Zm0 0c0-18-12-30-30-32 1 18 13 30 30 32Z" stroke="#ECFCCB" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M78 122h44" stroke="#65A30D" stroke-width="9" stroke-linecap="round"/>
+  <rect width="64" height="64" rx="16" fill="url(#huerta-bg)" />
+  <circle cx="33" cy="36" r="16" fill="url(#huerta-fruit)" />
+  <path d="M34 20c3-6 8-9 15-10-3 6-8 10-15 10Z" fill="#BBF7D0" />
+  <path d="M14 24c8 2 13 7 15 15" fill="none" stroke="#A7F3D0" stroke-width="3" stroke-linecap="round" opacity="0.7" />
+  <circle cx="49" cy="18" r="5" fill="#FDE68A" opacity="0.85" />
 </svg>

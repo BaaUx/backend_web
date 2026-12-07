@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" role="img" aria-label="Comida preparada para llevar">
+  <defs>
+    <linearGradient id="comida-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF7ED" />
+      <stop offset="1" stop-color="#FFEDD5" />
+    </linearGradient>
+    <linearGradient id="comida-bowl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F9FAFB" />
+      <stop offset="1" stop-color="#D6D3D1" />
+    </linearGradient>
+    <radialGradient id="comida-mango" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#FEF3C7" />
+      <stop offset="0.55" stop-color="#FBBF24" />
+      <stop offset="1" stop-color="#F97316" />
+    </radialGradient>
+    <radialGradient id="comida-lime" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#ECFCCB" />
+      <stop offset="0.55" stop-color="#A3E635" />
+      <stop offset="1" stop-color="#4D7C0F" />
+    </radialGradient>
+    <filter id="comida-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#7C2D12" flood-opacity="0.2" />
+    </filter>
+  </defs>
+
+  <rect width="600" height="450" rx="36" fill="url(#comida-bg)" />
+  <circle cx="506" cy="88" r="60" fill="#FDBA74" opacity="0.5" />
+  <circle cx="92" cy="370" r="76" fill="#FDBA74" opacity="0.3" />
+
+  <g filter="url(#comida-shadow)">
+    <ellipse cx="300" cy="372" rx="184" ry="34" fill="#7C2D12" opacity="0.16" />
+    <path d="M120 232h360c0 96-72 158-180 158s-180-62-180-158Z" fill="url(#comida-bowl)" />
+    <path d="M120 232h360" fill="none" stroke="#A8A29E" stroke-width="8" stroke-linecap="round" />
+    <path d="M150 232c0-52 64-92 150-92s150 40 150 92Z" fill="#FEF3C7" />
+    <circle cx="238" cy="196" r="34" fill="url(#comida-mango)" />
+    <circle cx="304" cy="180" r="30" fill="#FB7185" />
+    <circle cx="366" cy="196" r="32" fill="url(#comida-lime)" />
+    <circle cx="266" cy="234" r="26" fill="#FDBA74" />
+    <circle cx="332" cy="236" r="28" fill="#FDE68A" />
+    <path d="M202 250c24-18 52-26 82-24" fill="none" stroke="#65A30D" stroke-width="8" stroke-linecap="round" opacity="0.6" />
+    <path d="M420 168c22-18 44-24 66-20-16 20-38 30-66 20Z" fill="#4ADE80" />
+  </g>
+
+  <g fill="#9A3412" opacity="0.5">
+    <circle cx="462" cy="330" r="5" />
+    <circle cx="488" cy="352" r="3.5" />
+    <circle cx="510" cy="326" r="4" />
+  </g>
+</svg>

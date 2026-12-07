@@ -83,6 +83,7 @@ def public_paginate(
     colony: str | None = None,
     category: str | None = None,
     business_slug: str | None = None,
+    demo: bool = False,
     page: int = 1,
     page_size: int = 12,
 ) -> tuple[list[tuple[Offer, int]], int]:
@@ -100,6 +101,7 @@ def public_paginate(
             Offer.expires_at > now,
             available > 0,
             Business.is_active.is_(True),
+            Business.is_demo.is_(demo),
         )
     )
     if q:
@@ -119,12 +121,17 @@ def public_paginate(
     return [(row[0], int(row[1])) for row in rows], total
 
 
-def colonies_with_offers(db: Session) -> list[str]:
+def colonies_with_offers(db: Session, *, demo: bool = False) -> list[str]:
     now = utcnow()
     rows = db.execute(
         select(Business.colony)
         .join(Offer, Offer.business_id == Business.id)
-        .where(Offer.status == "active", Offer.expires_at > now, Business.is_active.is_(True))
+        .where(
+            Offer.status == "active",
+            Offer.expires_at > now,
+            Business.is_active.is_(True),
+            Business.is_demo.is_(demo),
+        )
         .distinct()
         .order_by(Business.colony)
     ).all()

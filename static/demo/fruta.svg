@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" role="img" aria-label="Fruta fresca de temporada">
+  <defs>
+    <linearGradient id="fruta-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F0FDF4" />
+      <stop offset="1" stop-color="#DCFCE7" />
+    </linearGradient>
+    <radialGradient id="fruta-orange" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#FED7AA" />
+      <stop offset="0.55" stop-color="#FB923C" />
+      <stop offset="1" stop-color="#EA580C" />
+    </radialGradient>
+    <radialGradient id="fruta-apple" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#FECACA" />
+      <stop offset="0.6" stop-color="#EF4444" />
+      <stop offset="1" stop-color="#B91C1C" />
+    </radialGradient>
+    <radialGradient id="fruta-lime" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#ECFCCB" />
+      <stop offset="0.55" stop-color="#A3E635" />
+      <stop offset="1" stop-color="#65A30D" />
+    </radialGradient>
+    <linearGradient id="fruta-leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4ADE80" />
+      <stop offset="1" stop-color="#15803D" />
+    </linearGradient>
+    <filter id="fruta-shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#14532D" flood-opacity="0.2" />
+    </filter>
+  </defs>
+
+  <rect width="600" height="450" rx="36" fill="url(#fruta-bg)" />
+  <circle cx="510" cy="86" r="62" fill="#BBF7D0" opacity="0.6" />
+  <circle cx="84" cy="372" r="78" fill="#86EFAC" opacity="0.35" />
+
+  <g filter="url(#fruta-shadow)">
+    <circle cx="292" cy="250" r="118" fill="url(#fruta-orange)" />
+    <path d="M293 138c14-26 38-40 68-42-12 26-36 41-68 42Z" fill="url(#fruta-leaf)" />
+    <path d="M190 196c-34 20-52 52-50 88 2 40 32 72 72 82" fill="none" stroke="#FDBA74" stroke-width="10" stroke-linecap="round" opacity="0.5" />
+    <circle cx="418" cy="292" r="86" fill="url(#fruta-apple)" />
+    <path d="M419 210c8-18 24-28 44-30-8 18-23 29-44 30Z" fill="url(#fruta-leaf)" />
+    <circle cx="188" cy="312" r="72" fill="url(#fruta-lime)" />
+    <path d="M188 244c7-15 20-24 37-26-7 15-19 25-37 26Z" fill="#4D7C0F" />
+    <circle cx="452" cy="178" r="43" fill="#FDE68A" />
+    <circle cx="452" cy="178" r="43" fill="none" stroke="#F59E0B" stroke-width="6" opacity="0.5" />
+  </g>
+
+  <g fill="#166534" opacity="0.5">
+    <circle cx="126" cy="150" r="5" />
+    <circle cx="150" cy="128" r="3.5" />
+    <circle cx="104" cy="128" r="4" />
+  </g>
+</svg>

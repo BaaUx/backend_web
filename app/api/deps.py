@@ -52,7 +52,10 @@ def get_current_business(
         from app.core.errors import ForbiddenError
         if business.demo_expires_at and business.demo_expires_at < utcnow():
             raise ForbiddenError("La demostración finalizó. Contrata baaUx para continuar.")
-        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        # The class demo still needs the counter flow: scanning a seeded QR and
+        # confirming the pickup is allowed, everything else stays read-only.
+        confirm_pickup = request.method == "POST" and "/confirm-pickup/" in request.url.path
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"} and not confirm_pickup:
             raise ForbiddenError("El modo demostración es de solo lectura. Contrata baaUx para operar.")
     return business
 
