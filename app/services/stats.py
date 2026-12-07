@@ -67,6 +67,7 @@ def _top_offers(
                 available_units=max(offer.stock - reserved.get(offer.id, 0), 0),
                 stock=offer.stock,
                 price_cents=offer.price_cents,
+                effective_status=effective_status(offer, reserved.get(offer.id, 0)),
             )
         )
     return result

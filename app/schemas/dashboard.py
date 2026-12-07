@@ -44,6 +44,7 @@ class TopOffer(BaseModel):
     available_units: int
     stock: int
     price_cents: int
+    effective_status: str
 
 
 class DashboardOut(DashboardStats):
