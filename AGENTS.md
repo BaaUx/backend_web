@@ -216,6 +216,7 @@ JWT: `app/core/security.py` (`create_*_token`, `decode_*_token`), roles por clai
 - Por defecto `demo=false` filtra `Business.is_demo.is_(False)`: los comercios demo **no** aparecen en el catálogo real.
 - Con `?demo=true` el catálogo devuelve únicamente ofertas/comercios con `Business.is_demo=True` (no mezcla reales y demo).
 - `offer_repo.public_paginate` y `colonies_with_offers` aplican `Business.is_demo.is_(demo)`; `offer_service.public_detail` valida el mismo flag y responde 404 si no coincide.
+- `offer_service.public_detail` exige `Offer.status == "active"`: una oferta `paused` o `closed` responde 404. `expired` y `sold_out` son estados efectivos calculados, por lo que la oferta sí se devuelve con `status` = `expired`/`sold_out`; `OfferDetailPage` muestra su ficha con aviso “Oferta vencida”/“Oferta agotada” y deshabilita el apartado.
 - La verificación vive en `tests/test_public_demo.py`: oculto por defecto, visible con `?demo=true` para ofertas, detalle, colonias y página de comercio.
 
 ### Paginación estándar (`app/schemas/common.py`)
