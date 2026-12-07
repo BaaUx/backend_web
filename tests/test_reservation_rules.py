@@ -58,18 +58,69 @@ def test_reservation_quantity_limit_is_three(client, register):
     assert response.json()["code"] == "quantity_limit"
 
 
-def test_customer_cannot_have_more_than_two_active_reservations(client, register):
+def test_customer_can_hold_two_active_reservations_and_third_is_rejected(client, register):
     account = register()
     token = account["access_token"]
     offers = [make_offer(client, token, stock=5) for _ in range(3)]
     customer = _register_customer(client)
 
-    assert _reserve(client, offers[0], customer["access_token"]).status_code == 201
-    assert _reserve(client, offers[1], customer["access_token"]).status_code == 201
+    first = _reserve(client, offers[0], customer["access_token"])
+    assert first.status_code == 201, first.text
+    assert first.json()["status"] == "confirmed"
+    second = _reserve(client, offers[1], customer["access_token"])
+    assert second.status_code == 201, second.text
+    assert second.json()["status"] == "confirmed"
+
+    active = client.get("/api/customer/reservations", headers=auth(customer["access_token"]))
+    assert active.status_code == 200, active.text
+    assert active.json()["total"] == 2
 
     blocked = _reserve(client, offers[2], customer["access_token"])
     assert blocked.status_code == 409, blocked.text
     assert blocked.json()["code"] == "active_reservation_limit"
+
+
+def test_customer_can_hold_two_active_reservations_for_the_same_offer(client, register):
+    account = register()
+    offer = make_offer(client, account["access_token"], stock=6)
+    customer = _register_customer(client, "mismaoferta@baaux.mx", phone="9991110066")
+
+    first = _reserve(client, offer, customer["access_token"], phone="9991110066")
+    assert first.status_code == 201, first.text
+    second = _reserve(client, offer, customer["access_token"], phone="9991110066")
+    assert second.status_code == 201, second.text
+    assert second.json()["public_code"] != first.json()["public_code"]
+
+    blocked = _reserve(client, offer, customer["access_token"], phone="9991110066")
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["code"] == "active_reservation_limit"
+
+
+def test_expired_confirmed_reservations_do_not_consume_active_slots(client, register):
+    first_business = register()
+    second_business = register()
+    first_offer = make_offer(client, first_business["access_token"], stock=5)
+    second_offer = make_offer(client, second_business["access_token"], stock=5)
+    customer = _register_customer(client, "vencidas@baaux.mx", phone="9991110077")
+
+    expired_codes = []
+    for _ in range(2):
+        response = _reserve(client, first_offer, customer["access_token"], phone="9991110077")
+        assert response.status_code == 201, response.text
+        expired_codes.append(response.json()["public_code"])
+
+    # Simula reservas confirmadas que ya vencieron pero aún no pasaron por el
+    # barrido global de expiración (el barrido por comercio no las toca).
+    for code in expired_codes:
+        _set_reservation(
+            code,
+            status="confirmed",
+            expires_at=datetime.now(timezone.utc) - timedelta(hours=1),
+        )
+
+    allowed = _reserve(client, second_offer, customer["access_token"], phone="9991110077")
+    assert allowed.status_code == 201, allowed.text
+    assert allowed.json()["status"] == "confirmed"
 
 
 def test_quantity_limit_allows_exactly_three_units(client, register):

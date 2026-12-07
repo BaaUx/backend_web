@@ -189,11 +189,18 @@ def get_for_customer_by_code(db: Session, code: str, customer_id: int) -> Reserv
 
 
 def count_active_confirmed(db: Session, customer_id: int) -> int:
+    """Apartados ``confirmed`` que aún no vencen (o sin fecha límite).
+
+    El límite de 2 apartados simultáneos no debe consumirse por reservas
+    vencidas que todavía no han pasado por el barrido de expiración.
+    """
+    now = utcnow()
     return int(
         db.scalar(
             select(func.count(Reservation.id)).where(
                 Reservation.customer_id == customer_id,
                 Reservation.status == "confirmed",
+                or_(Reservation.expires_at.is_(None), Reservation.expires_at > now),
             )
         )
         or 0

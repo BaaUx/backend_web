@@ -298,22 +298,11 @@ def create_public(
                 "per_customer_limit",
             )
 
+    # El único tope de apartados simultáneos es MAX_ACTIVE_RESERVATIONS (2).
+    # Permitimos dos apartados activos incluso sobre la misma oferta: la
+    # cantidad por apartado sigue acotada a MAX_UNITS_PER_RESERVATION y el
+    # stock disponible se descuenta en cada creación.
     phone = normalize_phone(payload.customer_phone)
-    if reservation_repo.duplicate_pending(db, offer.id, phone):
-        raise ConflictError(
-            "Ya tienes un apartado activo para esta oferta. Revisa Mis pedidos.",
-            "duplicate_reservation",
-        )
-    if customer_id is not None:
-        existing_customer = db.scalar(
-            select(Reservation.id).where(
-                Reservation.offer_id == offer.id,
-                Reservation.customer_id == customer_id,
-                Reservation.status.in_(("pending", "confirmed")),
-            )
-        )
-        if existing_customer:
-            raise ConflictError("Ya tienes un apartado activo para esta oferta.", "duplicate_reservation")
 
     # Pickup window: now when open, or the next opening when closed.
     business = db.get(Business, offer.business_id)
